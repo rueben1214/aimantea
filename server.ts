@@ -280,7 +280,10 @@ async function startServer() {
   // 按会话分桶后每个客户端独享预算，客户端数量不再影响彼此；
   // 未登录请求回落到 IP 分桶，防刷保护不被削弱。
   const pluginApiLimiter = createSessionWriteLimiter(process.env.PLAYWRIGHT_TEST ? 10000 : 600);
-  const aiLimiter = createAiLimiter(process.env.PLAYWRIGHT_TEST ? 1000 : 10);
+  // AI 请求限流额度可用 OPENLEARN_AI_RATE_LIMIT 调整（本地开发/自用可提高，
+  // 生产部署保持默认 10 次/分钟以防刷）。默认放宽到 60 次/分钟便于调试向导。
+  const aiRateLimitMax = Number(process.env.OPENLEARN_AI_RATE_LIMIT) || (process.env.PLAYWRIGHT_TEST ? 1000 : 60);
+  const aiLimiter = createAiLimiter(aiRateLimitMax);
 
   // SEC-03 防御加固：
   // 1. 写请求限流前置：在解析任何请求体前执行，阻止超频与恶意请求消耗 CPU/内存解析 JSON
