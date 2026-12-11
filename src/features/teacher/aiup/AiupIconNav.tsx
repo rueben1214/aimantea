@@ -6,6 +6,8 @@ import {
   ClipboardPen,
   Wrench,
   ClipboardList,
+  ClipboardCheck,
+  BarChart3,
   Cloud,
   LogOut,
   User,
@@ -24,7 +26,7 @@ interface AiupMenuEntry {
 
 /**
  * 左侧菜单（顺序与项由用户指定，不再分组）：
- * 课程教学 / 课程资源 / 我的班级 / 开课备课 / 实训工具 / 测评中心 / 我的积分
+ * 课程教学 / 课程资源 / 我的班级 / 开课备课 / 实训工具 / 测评中心 / 作业批改 / 学情分析 / 我的积分
  */
 const MENU: AiupMenuEntry[] = [
   { key: 'teach', label: '课程教学', icon: GraduationCap, tab: 'dashboard' },
@@ -33,6 +35,8 @@ const MENU: AiupMenuEntry[] = [
   { key: 'prepare', label: '开课备课', icon: ClipboardPen, tab: 'prepare' },
   { key: 'lab', label: '实训工具', icon: Wrench, tab: 'lab' },
   { key: 'assessment', label: '测评中心', icon: ClipboardList, tab: 'assessments' },
+  { key: 'homework', label: '作业批改', icon: ClipboardCheck, tab: 'homework_review' },
+  { key: 'analytics', label: '学情分析', icon: BarChart3, tab: 'student_analytics' },
   { key: 'points', label: '我的积分', icon: Cloud, tab: 'points' },
 ];
 

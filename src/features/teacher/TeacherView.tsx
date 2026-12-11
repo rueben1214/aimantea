@@ -46,6 +46,12 @@ const HelpView = lazy(() => import('./HelpView').then((m) => ({ default: m.HelpV
 const AssessmentCenter = lazy(() =>
   import('../assessment/AssessmentCenter').then((m) => ({ default: m.AssessmentCenter })),
 );
+const HomeworkReviewCenter = lazy(() =>
+  import('./aiup/pages/HomeworkReviewCenter').then((m) => ({ default: m.HomeworkReviewCenter })),
+);
+const StudentAnalyticsCenter = lazy(() =>
+  import('./aiup/pages/StudentAnalyticsCenter').then((m) => ({ default: m.StudentAnalyticsCenter })),
+);
 const XueanEditor = lazy(() => import('./xuean/XueanEditor').then((m) => ({ default: m.XueanEditor })));
 const ModePackPrepShell = lazy(() =>
   import('../classroom/mode-pack/ModePackPrepShell').then((m) => ({ default: m.ModePackPrepShell })),
@@ -72,6 +78,8 @@ const TITLES: Record<string, string> = {
   interview: '面试推荐',
   courses: '课程管理',
   assessments: '测评中心',
+  homework_review: '作业批改',
+  student_analytics: '学情分析',
   timetable: '课表管理',
   computer_labs: '机房管理',
   plugins: '插件中心',
@@ -183,6 +191,8 @@ export function TeacherView(_props: TeacherViewProps = {}) {
             'help',
             'computer_labs',
             'assessments',
+            'homework_review',
+            'student_analytics',
           ].includes(teacherTab) ||
           AIUP_PAGE_TABS.includes(teacherTab) ||
           teacherTab === 'classes_detail' ||
@@ -246,6 +256,10 @@ export function TeacherView(_props: TeacherViewProps = {}) {
                   <ComputerLabView />
                 ) : teacherTab === 'assessments' ? (
                   <AssessmentCenter />
+                ) : teacherTab === 'homework_review' ? (
+                  <HomeworkReviewCenter />
+                ) : teacherTab === 'student_analytics' ? (
+                  <StudentAnalyticsCenter />
                 ) : teacherTab === 'help' ? (
                   <HelpView />
                 ) : null}
