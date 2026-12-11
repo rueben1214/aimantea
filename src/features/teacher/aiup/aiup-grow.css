@@ -42,7 +42,7 @@
   --aiup-radius-sm: 8px;
   --aiup-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 2px 6px rgba(16, 24, 40, 0.05);
   --aiup-shadow-float: 0 8px 24px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.08);
-  --aiup-nav-width: 64px;
+  --aiup-nav-width: 88px;
 }
 
 /* App 根容器背景 */
@@ -198,24 +198,25 @@
   pointer-events: none;
 }
 
-/* ── 3. 窄图标导航 ───────────────────────────────────────────────────────── */
+/* ── 3. 图标 + 中文导航 ─────────────────────────────────────────────────── */
 
 .aiup-icon-nav {
   width: var(--aiup-nav-width);
   flex-shrink: 0;
-  background: #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
   border-right: 1px solid var(--border-theme);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 14px 0 12px;
+  align-items: stretch;
+  padding: 12px 8px 14px;
   height: 100%;
+  box-shadow: 2px 0 12px rgba(16, 24, 40, 0.03);
 }
 
 .aiup-nav-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   background: linear-gradient(135deg, #3b82f6, #1d4ed8);
   display: flex;
   align-items: center;
@@ -223,19 +224,19 @@
   color: #ffffff;
   font-weight: 900;
   font-size: 15px;
-  margin-bottom: 16px;
+  margin: 0 auto 16px;
   box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
 }
 
 .aiup-nav-list {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  align-items: stretch;
+  gap: 4px;
   flex: 1;
   width: 100%;
   overflow-y: auto;
-  padding: 0 8px;
+  padding: 0;
 }
 
 .aiup-nav-list::-webkit-scrollbar {
@@ -243,28 +244,34 @@
 }
 
 .aiup-nav-item {
-  width: 44px;
-  height: 44px;
+  width: 100%;
+  min-height: 60px;
   border-radius: 12px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  padding: 8px 2px 7px;
   color: #8a94a6;
   cursor: pointer;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   position: relative;
-  transition: all 0.15s ease;
+  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .aiup-nav-item:hover {
   background: #f2f6ff;
   color: var(--aiup-blue);
+  transform: translateY(-1px);
 }
 
 .aiup-nav-item.is-active {
-  background: var(--aiup-blue-soft);
+  background: linear-gradient(135deg, #eaf2ff 0%, #dfeaff 100%);
   color: var(--aiup-blue);
+  border-color: #d6e4ff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.1);
 }
 
 .aiup-nav-item.is-active::before {
@@ -274,14 +281,37 @@
   top: 50%;
   transform: translateY(-50%);
   width: 3px;
-  height: 20px;
+  height: 26px;
   border-radius: 0 3px 3px 0;
   background: var(--aiup-blue);
 }
 
+/* 常驻中文标签 */
+.aiup-nav-item .aiup-nav-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  color: inherit;
+  user-select: none;
+}
+
+.aiup-nav-item.is-active .aiup-nav-label {
+  font-weight: 800;
+}
+
+.aiup-nav-avatar-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border-theme-subtle);
+}
+
 .aiup-nav-avatar {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: linear-gradient(135deg, #60a5fa, #2563eb);
   color: #ffffff;
@@ -290,33 +320,14 @@
   justify-content: center;
   font-weight: 800;
   font-size: 14px;
-  margin-top: 8px;
   cursor: pointer;
   border: 2px solid #ffffff;
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  transition: transform 0.15s ease;
 }
 
-/* 导航工具提示 */
-.aiup-nav-item .aiup-tip {
-  position: absolute;
-  left: 52px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: var(--aiup-ink);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 10px;
-  border-radius: 7px;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  z-index: 60;
-}
-
-.aiup-nav-item:hover .aiup-tip {
-  opacity: 1;
+.aiup-nav-avatar:hover {
+  transform: scale(1.06);
 }
 
 /* ── 4. 顶部 Header 精简（覆盖全局 AppHeader） ───────────────────────────── */
@@ -1375,8 +1386,8 @@
 /* 侧栏「更多」二级菜单 */
 .aiup-more-pop {
   position: absolute;
-  left: 58px;
-  bottom: 12px;
+  left: calc(100% + 10px);
+  bottom: 0;
   background: #ffffff;
   border: 1px solid var(--border-theme);
   border-radius: 10px;
@@ -1476,8 +1487,8 @@
 /* 用户弹层 */
 .aiup-user-pop {
   position: absolute;
-  left: 58px;
-  bottom: 12px;
+  left: calc(100% + 10px);
+  bottom: 0;
   background: #ffffff;
   border: 1px solid var(--border-theme);
   border-radius: 10px;

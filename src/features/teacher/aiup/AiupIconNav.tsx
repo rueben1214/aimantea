@@ -106,14 +106,14 @@ export function AiupIconNav() {
               {entry.key === 'review' && reviewCount > 0 && (
                 <span className="aiup-nav-dot">{reviewCount}</span>
               )}
-              <span className="aiup-tip">{entry.label}</span>
+              <span className="aiup-nav-label">{entry.label}</span>
             </button>
           );
         })}
       </div>
 
       {/* 更多 / 系统入口 */}
-      <div style={{ position: 'relative', marginBottom: 6 }}>
+      <div className="aiup-nav-more" style={{ position: 'relative', marginTop: 6 }}>
         <button
           type="button"
           className="aiup-nav-item"
@@ -121,7 +121,7 @@ export function AiupIconNav() {
           onClick={() => setMoreOpen((v) => !v)}
         >
           <MoreHorizontal size={21} />
-          <span className="aiup-tip">更多 / 系统</span>
+          <span className="aiup-nav-label">更多系统</span>
         </button>
 
         {moreOpen && (
@@ -146,7 +146,7 @@ export function AiupIconNav() {
       </div>
 
       {/* 用户头像 + 弹层 */}
-      <div style={{ position: 'relative' }}>
+      <div className="aiup-nav-avatar-wrap" style={{ position: 'relative' }}>
         <div
           className="aiup-nav-avatar"
           role="button"
