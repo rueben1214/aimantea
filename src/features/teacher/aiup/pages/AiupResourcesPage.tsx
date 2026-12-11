@@ -15,7 +15,7 @@ function setText(mode?: string | null): string {
  * 因此这里同时设置 tab、选中课程与编辑态。
  */
 export function AiupResourcesPage() {
-  const { lessons, onViewCourse, setTeacherTab, addToast } = useAppData();
+  const { lessons, onViewCourse, setTeacherTab } = useAppData();
   const setCourseEditingLessonId = useAppStore((s) => s.setCourseEditingLessonId);
 
   const openCourseEditor = (lessonId: string) => {
@@ -100,16 +100,6 @@ export function AiupResourcesPage() {
               </div>
             ))
           )}
-        </div>
-
-        <div className="aiup-sync-note" style={{ textAlign: 'left' }}>
-          <button
-            type="button"
-            className="aiup-btn aiup-btn-link"
-            onClick={() => addToast('课程资源库', '资源库导入尚未接入，当前为静态占位。', 'info')}
-          >
-            导入更多课程资源
-          </button>
         </div>
       </div>
     </div>

@@ -3,7 +3,6 @@ import { ArrowRight, Plus } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { AiupTeachingOverview } from './aiup/AiupTeachingOverview';
 import { AiupActiveCourses } from './aiup/AiupActiveCourses';
-import { AiupAssistantFab } from './aiup/AiupAssistantFab';
 
 /**
  * 教师端「教学工作台」首页（AI-UP 风格完整版）。
@@ -54,8 +53,6 @@ export function Dashboard() {
         <AiupTeachingOverview />
         <AiupActiveCourses />
       </div>
-
-      <AiupAssistantFab />
     </div>
   );
 }

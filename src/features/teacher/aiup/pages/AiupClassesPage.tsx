@@ -166,7 +166,6 @@ export function AiupClassesPage() {
                 {error}
               </p>
             )}
-            <p className="text-xs text-muted">创建后可在「更多 / 系统 → 班级管理」中维护学生名册。</p>
           </DialogBody>
           <DialogFooter>
             <button

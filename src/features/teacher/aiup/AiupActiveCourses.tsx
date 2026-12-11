@@ -17,7 +17,7 @@ function subOf(mode?: string | null): string {
 }
 
 export function AiupActiveCourses() {
-  const { lessons, onViewCourse, setTeacherTab, addToast } = useAppData();
+  const { lessons, onViewCourse, setTeacherTab } = useAppData();
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
@@ -79,13 +79,6 @@ export function AiupActiveCourses() {
                     onClick={() => setTeacherTab('courses')}
                   >
                     管理课程
-                  </button>
-                  <button
-                    type="button"
-                    className="aiup-ccard-link2"
-                    onClick={() => addToast('开课信息与材料', '该入口尚未接入，当前为静态占位。', 'info')}
-                  >
-                    开课信息与材料
                   </button>
                 </div>
               </div>
