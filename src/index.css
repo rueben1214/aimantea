@@ -1,0 +1,1177 @@
+@import 'tailwindcss';
+@plugin "@tailwindcss/typography";
+
+/* ── Tailwind v4 设计令牌补齐 ─────────────────────────────────
+   历史代码中使用了 shadow-3xs / border-border / text-foreground，但这三个
+   token 从未定义：95 处阴影、22 处边框、16 处文字色因此静默失效（元素完全
+   没有阴影，边框与文字色回落）。在此按设计规范补齐。
+   shadow-3xs 的值由 Tailwind 内联进工具类；border/foreground 引用主题变量，
+   因此四套主题自动跟随，无需为各主题重复声明。 */
+@theme {
+  --shadow-3xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+  --color-border: var(--border-theme);
+  --color-foreground: var(--text-main);
+
+  /* ── 中文排版优化：优先现代中文高质量系统字体栈 ────────────── */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'WenQuanYi Micro Hei',
+    'Noto Sans SC', system-ui, sans-serif;
+
+  /* ── 中文字体尺度提升：text-xs (全站 2655 处) 从 12px 提升至 13px ────
+     在中文语境下，12px 密集笔画极易粘连模糊。提升至 13px (0.8125rem)
+     可彻底舒展汉字点阵结构，且不会破坏现有紧凑容器与按钮布局。 */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.15 / 0.8125);
+
+  /* ── 语义色令牌 ─────────────────────────────────────────────
+     必须以 @theme（而非 @utility）定义：@utility 是静态工具类，Tailwind
+     不会为其生成任何斜杠变体，因此 bg-surface/95、border-primary-theme/20
+     这类写法完全不生效（全项目原有 78 处，表现为背景/边框整体丢失）。
+     @theme 颜色会自动派生出 bg-x/50、text-x/60、border-x/20 等；
+     值引用主题变量，四套主题自动跟随。类名与改造前完全一致。 */
+  --color-app: var(--bg-app);
+  --color-surface: var(--bg-surface);
+  --color-surface-secondary: var(--bg-surface-secondary);
+  --color-surface-elevated: var(--bg-surface-elevated);
+  /* border-theme / border-theme-subtle —— 类名里没有 border 前缀，故 token 名就取 theme */
+  --color-theme: var(--border-theme);
+  --color-theme-subtle: var(--border-theme-subtle);
+  /* bg-border-theme / bg-border-theme-subtle —— 把边框色当背景用 */
+  --color-border-theme: var(--border-theme);
+  --color-border-theme-subtle: var(--border-theme-subtle);
+  --color-main: var(--text-main);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-primary-theme: var(--color-primary);
+  --color-primary-theme-light: var(--color-primary-light);
+  --color-primary-theme-hover: var(--color-primary-hover);
+  /* 填充型主色（按钮底/选中底）——白字在其上达 AA */
+  --color-primary-solid: var(--primary-solid);
+  --color-primary-solid-hover: var(--primary-solid-hover);
+  /* 文本/图标型主色——主色压在主题底上达 AA */
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-ink-hover: var(--primary-ink-hover);
+}
+
+/* ── 把 dark: 变体绑定到应用主题，而非操作系统的 prefers-color-scheme ──
+   Tailwind v4 的 dark: 默认走 @media (prefers-color-scheme: dark)，而本项目的
+   主题是运行时写在 <html data-theme> 上的（themeStore）。两者互不相关，导致：
+   用户切到深色主题时全项目 156 处 dark:* 不生效；系统为深色时浅色主题反被
+   深色样式污染。此处改为跟随 data-theme（含 chalkboard 这套深色主题）。 */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, [data-theme='chalkboard'], [data-theme='chalkboard'] *, [data-color-scheme='dark'], [data-color-scheme='dark'] *));
+
+/* ── 远端兼容兜底：14 个语义色 @utility 显式声明 ─────────────
+   @theme 派生会生成 bg-color、text-color、border-color 等工具类，但 portal
+   与 cockpit 子组件中存在 `bg-primary-theme` / `text-main` / `border-primary-theme`
+   等不带透明度斜杠的写法（cockpit/portal 大量使用）。@theme 派生虽然也会
+   生成同名类，但显式 @utility 优先并保留语义化语义，便于后人理解"此处的
+   颜色来自哪里"。同时为 chalkboard、eyecare 等多主题保留透明度差异
+   （如 rgba(... 0.18)），@theme 派生不能直接表达 rgba 透明度。 */
+@utility bg-app {
+  background-color: var(--bg-app);
+}
+
+@utility bg-surface {
+  background-color: var(--bg-surface);
+}
+
+@utility bg-surface-secondary {
+  background-color: var(--bg-surface-secondary);
+}
+
+@utility bg-surface-elevated {
+  background-color: var(--bg-surface-elevated);
+}
+
+@utility border-theme {
+  border-color: var(--border-theme);
+}
+
+@utility border-theme-subtle {
+  border-color: var(--border-theme-subtle);
+}
+
+@utility bg-border-theme {
+  background-color: var(--border-theme);
+}
+
+@utility bg-border-theme-subtle {
+  background-color: var(--border-theme-subtle);
+}
+
+@utility text-main {
+  color: var(--text-main);
+}
+
+@utility text-muted {
+  color: var(--text-muted);
+}
+
+@utility text-subtle {
+  color: var(--text-subtle);
+}
+
+@utility bg-primary-theme {
+  background-color: var(--color-primary);
+}
+
+@utility bg-primary-theme-light {
+  background-color: var(--color-primary-light);
+}
+
+@utility bg-primary-theme-hover {
+  background-color: var(--color-primary-hover);
+}
+
+@utility bg-primary-solid {
+  background-color: var(--color-primary-solid);
+}
+
+@utility bg-primary-solid-hover {
+  background-color: var(--color-primary-solid-hover);
+}
+
+@utility text-primary-ink {
+  color: var(--color-primary-ink);
+}
+
+@utility text-primary-ink-hover {
+  color: var(--color-primary-ink-hover);
+}
+
+@utility text-primary-theme {
+  color: var(--color-primary);
+}
+
+@utility border-primary-theme {
+  border-color: var(--color-primary);
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-theme) transparent;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+}
+
+@layer base {
+  /* Tailwind v4 的 border 默认色是 currentColor（v3 是 gray-200），因此只写
+     `border` / `border-b` 而未指定颜色时会渲染成文字色 —— 浅色主题下表现为
+     一条深色（近黑）细线，全项目原有 63 处。这里把默认值恢复为「主题边框色」，
+     显式颜色工具类（border-slate-200 等）优先级更高，不受影响。 */
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--border-theme);
+  }
+  /* 滚动条显隐不再改变可用宽度：切断「内容高度变化 → 滚动条切换 →
+     client 宽度变化 → 内容重排 → 再触发」的反馈环。scrollbar-gutter 只对
+     可滚动盒子生效，对 overflow: visible / clip 无副作用；经典滚动条浏览器
+     会预留一条槽位，叠加滚动条（macOS）本身不占位。Safari < 18.2 忽略该
+     声明，退回到原行为（渐进增强）。 */
+  :where(html) {
+    scrollbar-gutter: stable;
+  }
+  :where(
+    [class*='overflow-auto'],
+    [class*='overflow-scroll'],
+    [class*='overflow-y-auto'],
+    [class*='overflow-y-scroll'],
+    [class*='overflow-x-auto'],
+    [class*='overflow-x-scroll']
+  ) {
+    scrollbar-gutter: stable;
+  }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.openlearn-dialog {
+    /* 显式钉在视口层并居中：不依赖各浏览器 UA 对 <dialog> 的
+       position / height 推断。height: fit-content + 上下 auto 外边距，
+       让面板在内容不足一屏时垂直居中，内容超高时再由 max-height 收敛。 */
+    position: fixed;
+    inset: 0;
+    height: fit-content;
+    margin: auto;
+    padding: 0;
+    width: calc(100% - 2rem);
+    /* 默认给一个对话框宽度上限：不传 max-w-* 的调用方也不会横跨整屏 */
+    max-width: min(var(--ol-dialog-max-width), calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    background-color: var(--ol-dialog-bg);
+    background-image: var(--ol-dialog-surface-image, none);
+    background-repeat: no-repeat;
+    color: var(--ol-dialog-body-fg);
+    border: var(--ol-dialog-border-width) solid var(--ol-dialog-border-color);
+    border-radius: var(--ol-dialog-radius);
+    box-shadow:
+      inset 0 1px 0 var(--ol-dialog-inset-highlight),
+      var(--ol-dialog-shadow);
+    opacity: 0;
+    transition-property: opacity, transform, display, overlay;
+    transition-duration: 0.22s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.openlearn-dialog {
+      transform: translateY(0.5rem) scale(0.97);
+    }
+  }
+  dialog.openlearn-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(0) scale(1);
+
+      @starting-style {
+        transform: translateY(0.5rem) scale(0.97);
+      }
+    }
+  }
+  dialog.openlearn-dialog::backdrop {
+    background-color: transparent;
+    backdrop-filter: blur(var(--ol-dialog-backdrop-blur)) saturate(1.08);
+    transition-property: background-color, display, overlay;
+    transition-duration: 0.22s;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    transition-behavior: allow-discrete;
+  }
+  dialog.openlearn-dialog[open]::backdrop {
+    background-color: var(--ol-dialog-backdrop);
+
+    @starting-style {
+      background-color: transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    dialog.openlearn-dialog,
+    dialog.openlearn-dialog::backdrop {
+      transition-duration: 0.1s;
+    }
+  }
+  :root,
+  [data-theme='light'] {
+    color-scheme: light;
+    --bg-app: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-surface-secondary: #f1f5f9;
+    --bg-surface-elevated: #ffffff;
+    --border-theme: #e2e8f0;
+    --border-theme-subtle: #f1f5f9;
+    --text-main: #0f172a;
+    /* AA：muted / subtle 必须同时在 --bg-surface(#fff) 与 --bg-surface-secondary(#f1f5f9)
+       上达到 4.5:1（原值 #64748b / #94a3b8 分别为 4.34 / 2.34，不达标）。 */
+    --text-muted: #475569;
+    --text-subtle: #5a6b80;
+    --color-primary: #4f46e5;
+    --color-primary-hover: #4338ca;
+    /* 填充型主色面（按钮底、选中态底）：白字在其上需 ≥ 4.5:1。
+       --color-primary 在深色/黑板主题偏亮，直接当填充底会不达标，故单独一枚。 */
+    --primary-solid: #4f46e5;
+    --primary-solid-hover: #4338ca;
+    /* 文本/图标型主色：主色出现在主题底上（≥ 4.5:1）。同一枚令牌无法同时
+       满足「白字压底」与「主色压底」两种角色（深色主题里两者对亮度要求相反）。 */
+    --primary-ink: #4f46e5;
+    --primary-ink-hover: #4338ca;
+    --color-primary-light: #eef2ff;
+    --color-primary-text: #ffffff;
+    --ol-radius-card: 1rem;
+    --ol-radius-control: 0.75rem;
+    --ol-shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+    --ol-density-gap: 1.5rem;
+    --ol-font-scale: 1;
+    --ol-font-sans: var(--font-sans);
+    --ol-font-display: var(--font-sans);
+    --ol-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  [data-theme='dark'] {
+    color-scheme: dark;
+    --bg-app: #0b0f19;
+    --bg-surface: #111827;
+    --bg-surface-secondary: #1f2937;
+    --bg-surface-elevated: #1e293b;
+    --border-theme: #334155;
+    --border-theme-subtle: #1e293b;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    /* AA：深色面上原 #64748b 只有 3.08–3.73:1，提亮到 #8698ad（4.97–6.0:1）。 */
+    --text-subtle: #8698ad;
+    --color-primary: #5b5ce8;
+    --color-primary-hover: #4f46e5;
+    /* 填充型主色面：深色主题的亮主色(#818cf8 一类)配白字只有 2:1，填充底用深色系。 */
+    --primary-solid: #4f46e5;
+    --primary-solid-hover: #4338ca;
+    /* 文本/图标型主色：深色底上需更亮（#5b5ce8 在 #111827 上仅 3.5:1）。 */
+    --primary-ink: #818cf8;
+    --primary-ink-hover: #a5b4fc;
+    --color-primary-light: rgba(99, 102, 241, 0.18);
+    --color-primary-text: #ffffff;
+  }
+
+  [data-theme='eyecare'] {
+    color-scheme: light;
+    --bg-app: #f2f7f4;
+    --bg-surface: #ffffff;
+    --bg-surface-secondary: #e6f0ea;
+    --bg-surface-elevated: #ffffff;
+    --border-theme: #cce0d6;
+    --border-theme-subtle: #deece5;
+    --text-main: #143526;
+    /* AA：原 #3d6350 / #6c917d 在 --bg-surface-secondary(#e6f0ea) 上为 5.81 / 3.01，
+       subtle 不达标；下调为 #2f5a44 / #457057（6.76 / 4.86）。 */
+    --text-muted: #2f5a44;
+    --text-subtle: #457057;
+    --color-primary: #2d6a4f;
+    --color-primary-hover: #1b4332;
+    --primary-solid: #2d6a4f;
+    --primary-solid-hover: #1b4332;
+    --primary-ink: #2d6a4f;
+    --primary-ink-hover: #1b4332;
+    --color-primary-light: #d8f3dc;
+    --color-primary-text: #ffffff;
+  }
+
+  [data-theme='chalkboard'] {
+    color-scheme: dark;
+    --bg-app: #0e1713;
+    --bg-surface: #16261f;
+    --bg-surface-secondary: #1d332a;
+    --bg-surface-elevated: #244235;
+    --border-theme: #2d5242;
+    --border-theme-subtle: #1f382d;
+    --text-main: #e8f5e9;
+    /* 已验证达标：#a5d6a7 → 9.6 / 8.19， #66bb6a → 6.67 / 5.7（surface / secondary）。 */
+    --text-muted: #a5d6a7;
+    --text-subtle: #66bb6a;
+    --color-primary: #2f7d32;
+    --color-primary-hover: #276b29;
+    --primary-solid: #2f7d32;
+    --primary-solid-hover: #276b29;
+    /* 文本/图标型主色：黑板底上需要用亮绿（#2f7d32 在 #16261f 上仅 3.5:1）。 */
+    --primary-ink: #66bb6a;
+    --primary-ink-hover: #81c784;
+    --color-primary-light: rgba(76, 175, 80, 0.18);
+    --color-primary-text: #ffffff;
+  }
+}
+
+/* ── Dialog 统一视觉系统（令牌层）──────────────────────────────────────
+   所有值都由基础主题令牌派生，因此四套内置主题自动跟随；第三方主题包
+   （theme.json tokens / modes.*.tokens / styles.css）可以直接覆盖任意
+   `--ol-dialog-*` 变量，再用 `[data-theme='<id>'] dialog.openlearn-dialog`
+   与 `.ol-dialog-*` 选择器做深度定制。契约见
+   docs/architecture/theming-system.md「Dialog 主题契约」一节。 */
+:root {
+  --ol-dialog-bg: var(--bg-surface-elevated);
+  /* 面板顶部一层极淡的主色光晕，避免大块纯色显得平板；主题可置为 none */
+  --ol-dialog-surface-image: radial-gradient(
+    120% 64% at 50% 0%,
+    color-mix(in srgb, var(--color-primary) 6%, transparent),
+    transparent 62%
+  );
+  --ol-dialog-max-width: 34rem;
+  --ol-dialog-border-color: var(--border-theme);
+  --ol-dialog-border-width: 1px;
+  --ol-dialog-radius: var(--ol-radius-card, 1rem);
+  --ol-dialog-control-radius: var(--ol-radius-control, 0.75rem);
+  --ol-dialog-shadow: 0 30px 80px -28px rgb(15 23 42 / 0.4), 0 12px 32px -18px rgb(15 23 42 / 0.24);
+  --ol-dialog-inset-highlight: rgb(255 255 255 / 0.7);
+  --ol-dialog-backdrop: rgb(15 23 42 / 0.52);
+  --ol-dialog-backdrop-blur: 6px;
+  --ol-dialog-header-bg: color-mix(in srgb, var(--bg-surface-secondary) 55%, var(--bg-surface-elevated));
+  --ol-dialog-header-image: linear-gradient(
+    180deg,
+    var(--ol-dialog-header-bg),
+    color-mix(in srgb, var(--ol-dialog-header-bg) 28%, var(--ol-dialog-bg))
+  );
+  --ol-dialog-header-fg: var(--text-main);
+  --ol-dialog-footer-bg: color-mix(in srgb, var(--bg-surface-secondary) 70%, var(--bg-surface-elevated));
+  --ol-dialog-divider: var(--border-theme-subtle);
+  --ol-dialog-body-fg: var(--text-main);
+  --ol-dialog-title-fg: var(--text-main);
+  --ol-dialog-title-size: 1.0625rem;
+  --ol-dialog-title-weight: 700;
+  --ol-dialog-padding-x: 1.375rem;
+  --ol-dialog-padding-y: 1.125rem;
+  --ol-dialog-body-padding-x: 1.375rem;
+  --ol-dialog-body-padding-y: 1.25rem;
+  --ol-dialog-footer-padding-x: 1.375rem;
+  --ol-dialog-footer-padding-y: 1rem;
+  --ol-dialog-gap: 0.875rem;
+  --ol-dialog-accent: var(--color-primary);
+  --ol-dialog-icon-radius: var(--ol-radius-control, 0.75rem);
+  --ol-dialog-icon-bg: var(--color-primary-light);
+  --ol-dialog-icon-fg: var(--primary-ink);
+  --ol-dialog-icon-border: color-mix(in srgb, var(--color-primary) 24%, transparent);
+  --ol-dialog-close-fg: var(--text-subtle);
+  --ol-dialog-close-fg-hover: var(--text-main);
+  --ol-dialog-close-bg-hover: var(--bg-surface-secondary);
+}
+
+/* 深色类主题：阴影更沉、遮罩更暗，避免浅色投影在暗底「发灰」；
+   标题/底栏只保留很轻的主色晕染，避免大面积紫蓝色块显得脏。 */
+[data-theme='dark'],
+[data-theme='chalkboard'] {
+  --ol-dialog-inset-highlight: rgb(255 255 255 / 0.06);
+  --ol-dialog-shadow: 0 32px 90px -20px rgb(0 0 0 / 0.75), 0 12px 36px -18px rgb(0 0 0 / 0.6);
+  --ol-dialog-backdrop: rgb(2 6 23 / 0.68);
+  --ol-dialog-header-bg: color-mix(in srgb, var(--bg-surface-elevated) 92%, var(--color-primary) 8%);
+  --ol-dialog-footer-bg: color-mix(in srgb, var(--bg-surface-elevated) 95%, var(--color-primary) 5%);
+}
+
+/* ── Dialog 统一视觉系统（结构层）──────────────────────────────────────
+   `AccessibleDialog` 会在原生 <dialog> 上挂 `data-dialog` 与 `data-dialog-variant`
+   稳定钩子；子结构统一使用以下类名，第三方主题可据此做精确覆盖。 */
+@layer components {
+  .ol-dialog-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .ol-dialog-header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ol-dialog-gap);
+    padding: var(--ol-dialog-padding-y) var(--ol-dialog-padding-x);
+    color: var(--ol-dialog-header-fg);
+    background-color: var(--ol-dialog-header-bg);
+    background-image: var(--ol-dialog-header-image, none);
+    border-bottom: 1px solid var(--ol-dialog-divider);
+    border-start-start-radius: var(--ol-dialog-radius);
+    border-start-end-radius: var(--ol-dialog-radius);
+  }
+
+  .ol-dialog-header[data-variant='plain'] {
+    background-color: transparent;
+    background-image: none;
+    border-bottom-color: transparent;
+  }
+
+  /* 单实例自定义底色：去掉主题预置光晕，标题栏/底栏让位给统一底色 */
+  dialog.openlearn-dialog[data-dialog-surface='custom'] {
+    background-image: none;
+  }
+
+  dialog.openlearn-dialog[data-dialog-surface='custom'] .ol-dialog-header,
+  dialog.openlearn-dialog[data-dialog-surface='custom'] .ol-dialog-footer {
+    background-color: transparent;
+    background-image: none;
+  }
+
+  .ol-dialog-title {
+    margin: 0;
+    min-width: 0;
+    color: var(--ol-dialog-title-fg);
+    font-size: var(--ol-dialog-title-size);
+    font-weight: var(--ol-dialog-title-weight);
+    line-height: 1.35;
+    letter-spacing: -0.012em;
+  }
+
+  .ol-dialog-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ol-dialog-description {
+    margin: 0.1875rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .ol-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--ol-dialog-body-padding-y) var(--ol-dialog-body-padding-x);
+    color: var(--ol-dialog-body-fg);
+  }
+
+  .ol-dialog-footer {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: var(--ol-dialog-footer-padding-y) var(--ol-dialog-footer-padding-x);
+    background-color: var(--ol-dialog-footer-bg);
+    border-top: 1px solid var(--ol-dialog-divider);
+    border-end-start-radius: var(--ol-dialog-radius);
+    border-end-end-radius: var(--ol-dialog-radius);
+  }
+
+  .ol-dialog-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2.625rem;
+    height: 2.625rem;
+    color: var(--ol-dialog-icon-fg);
+    background-color: var(--ol-dialog-icon-bg);
+    border: 1px solid var(--ol-dialog-icon-border);
+    border-radius: var(--ol-dialog-icon-radius);
+    box-shadow: inset 0 1px 0 var(--ol-dialog-inset-highlight);
+  }
+
+  .ol-dialog-icon[data-variant='danger'] {
+    color: #e11d48;
+    background-color: color-mix(in srgb, #e11d48 12%, transparent);
+    border-color: color-mix(in srgb, #e11d48 24%, transparent);
+  }
+
+  .ol-dialog-icon[data-variant='warning'] {
+    color: #b45309;
+    background-color: color-mix(in srgb, #f59e0b 14%, transparent);
+    border-color: color-mix(in srgb, #f59e0b 28%, transparent);
+  }
+
+  .ol-dialog-icon[data-variant='success'] {
+    color: #047857;
+    background-color: color-mix(in srgb, #10b981 14%, transparent);
+    border-color: color-mix(in srgb, #10b981 28%, transparent);
+  }
+
+  [data-theme='dark'] .ol-dialog-icon[data-variant='danger'],
+  [data-theme='chalkboard'] .ol-dialog-icon[data-variant='danger'] {
+    color: #fb7185;
+  }
+
+  [data-theme='dark'] .ol-dialog-icon[data-variant='warning'],
+  [data-theme='chalkboard'] .ol-dialog-icon[data-variant='warning'] {
+    color: #fbbf24;
+  }
+
+  [data-theme='dark'] .ol-dialog-icon[data-variant='success'],
+  [data-theme='chalkboard'] .ol-dialog-icon[data-variant='success'] {
+    color: #34d399;
+  }
+
+  .ol-dialog-close {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    color: var(--ol-dialog-close-fg);
+    background-color: transparent;
+    border: 0;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .ol-dialog-close:hover {
+    color: var(--ol-dialog-close-fg-hover);
+    background-color: var(--ol-dialog-close-bg-hover);
+  }
+
+  .ol-dialog-close:focus-visible {
+    outline: 2px solid var(--ol-dialog-accent);
+    outline-offset: 2px;
+  }
+
+  .ol-dialog-close:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .ol-dialog-close--floating {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+
+  .ol-dialog-section {
+    padding: 0.875rem 1rem;
+    background-color: color-mix(in srgb, var(--bg-surface-secondary) 62%, transparent);
+    border: 1px solid var(--border-theme-subtle);
+    border-radius: var(--ol-dialog-control-radius);
+  }
+
+  .ol-dialog-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.25rem;
+    padding: 0.5rem 1rem;
+    color: var(--text-main);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--ol-dialog-control-radius);
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease,
+      transform 120ms ease;
+  }
+
+  .ol-dialog-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .ol-dialog-btn:focus-visible {
+    outline: 2px solid var(--ol-dialog-accent);
+    outline-offset: 2px;
+  }
+
+  .ol-dialog-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .ol-dialog-btn[data-variant='secondary'] {
+    color: var(--text-main);
+    background-color: var(--bg-surface);
+    border-color: var(--border-theme);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+  }
+
+  .ol-dialog-btn[data-variant='secondary']:hover:not(:disabled) {
+    background-color: var(--bg-surface-secondary);
+    border-color: color-mix(in srgb, var(--border-theme) 72%, var(--text-muted));
+  }
+
+  .ol-dialog-btn[data-variant='ghost'] {
+    color: var(--text-muted);
+  }
+
+  .ol-dialog-btn[data-variant='ghost']:hover:not(:disabled) {
+    color: var(--text-main);
+    background-color: var(--bg-surface-secondary);
+  }
+
+  .ol-dialog-btn[data-variant='primary'] {
+    color: var(--color-primary-text);
+    background-color: var(--primary-solid);
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 62%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      0 10px 22px -12px color-mix(in srgb, var(--primary-solid) 85%, transparent);
+  }
+
+  .ol-dialog-btn[data-variant='primary']:hover:not(:disabled) {
+    background-color: var(--primary-solid-hover);
+  }
+
+  .ol-dialog-btn[data-variant='danger'] {
+    color: #ffffff;
+    background-color: #dc2626;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 62%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 10px 22px -12px rgb(220 38 38 / 0.6);
+  }
+
+  .ol-dialog-btn[data-variant='danger']:hover:not(:disabled) {
+    background-color: #b91c1c;
+  }
+
+  .ol-dialog-btn[data-variant='warning'] {
+    color: #ffffff;
+    background-color: #b45309;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent 62%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 10px 22px -12px rgb(180 83 9 / 0.55);
+  }
+
+  .ol-dialog-btn[data-variant='warning']:hover:not(:disabled) {
+    background-color: #92400e;
+  }
+}
+
+/* 语义色工具类已迁至文件顶部的 @theme 块（见那里的说明）：
+   原先用 @utility 定义，导致 bg-surface/95、border-primary-theme/20 等
+   斜杠透明度写法无法生成、静默失效；@theme 会派生全部变体。
+   类名与行为向下兼容：bg-surface、border-theme、text-muted… 用法完全不变。
+   ↑↑↑ 上方已补充 14 个 @utility 作为 cockpit/portal 等子组件的兼容兜底。 */
+
+/* ── 语义色别名「防劫持」（Issue #77）────────────────────────────────────
+   第三方库会在**运行时**往 <head> 注入非 layer 的 `:root, :host { ... }`
+   规则，重定义通用名。实测：
+     · pptx 查看器：`--color-muted: var(--pptx-muted, #1f2937)`
+     · reveal.js  ：`.reveal .r-overlay-button { --color-muted: unset }`
+   非 layer 规则优先级高于 `@layer theme`，且后注入 ⇒ 我们的语义别名被覆盖，
+   `text-muted` 在深色主题下变成 #1f2937（深灰压深色底，1.2:1，几乎不可见），
+   `text-foreground` 也会被换成第三方的浅色 fallback。
+
+   这里用 `html[data-theme]`（specificity 0,1,1）压过第三方的 `:root`（0,1,0），
+   在任何主题下把别名重新钉回我们自己的基础令牌。 */
+:root,
+:host,
+html[data-theme] {
+  --color-app: var(--bg-app);
+  --color-surface: var(--bg-surface);
+  --color-surface-secondary: var(--bg-surface-secondary);
+  --color-surface-elevated: var(--bg-surface-elevated);
+  --color-theme: var(--border-theme);
+  --color-theme-subtle: var(--border-theme-subtle);
+  --color-border: var(--border-theme);
+  --color-border-theme: var(--border-theme);
+  --color-border-theme-subtle: var(--border-theme-subtle);
+  --color-main: var(--text-main);
+  --color-foreground: var(--text-main);
+  --color-muted: var(--text-muted);
+  --color-subtle: var(--text-subtle);
+  --color-primary-theme: var(--color-primary);
+  --color-primary-theme-light: var(--color-primary-light);
+  --color-primary-theme-hover: var(--color-primary-hover);
+  --color-primary-solid: var(--primary-solid);
+  --color-primary-solid-hover: var(--primary-solid-hover);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-ink-hover: var(--primary-ink-hover);
+}
+
+/* ── 中文排版规范保障：全站所有微型字体最小不得低于 13px ── */
+:root {
+  --app-font-scale: 1;
+}
+
+/* 无论是否缩放，强制全站所有微型字号与类名最小不得低于 13px */
+[class*='text-[6px]'],
+[class*='text-[7px]'],
+[class*='text-[8px]'],
+[class*='text-[8.5px]'],
+[class*='text-[9px]'],
+[class*='text-[9.5px]'],
+[class*='text-[10px]'],
+[class*='text-[10.5px]'],
+[class*='text-[11px]'],
+[class*='text-[11.5px]'],
+[class*='text-[12px]'],
+[class*='text-[12.5px]'],
+.text-2xs,
+.text-3xs {
+  font-size: max(13px, calc(13px * var(--app-font-scale, 1))) !important;
+  line-height: 1.4 !important;
+}
+
+[data-font-scale] [class*='text-[6px]'],
+[data-font-scale] [class*='text-[7px]'],
+[data-font-scale] [class*='text-[8px]'],
+[data-font-scale] [class*='text-[8.5px]'],
+[data-font-scale] [class*='text-[9px]'],
+[data-font-scale] [class*='text-[9.5px]'],
+[data-font-scale] [class*='text-[10px]'],
+[data-font-scale] [class*='text-[10.5px]'],
+[data-font-scale] [class*='text-[11px]'],
+[data-font-scale] [class*='text-[11.5px]'],
+[data-font-scale] [class*='text-[12px]'],
+[data-font-scale] [class*='text-[12.5px]'] {
+  font-size: max(13px, calc(13px * var(--app-font-scale, 1))) !important;
+}
+
+[data-font-scale] [class*='text-[13px]'] {
+  font-size: max(13px, calc(13px * var(--app-font-scale, 1))) !important;
+}
+[data-font-scale] [class*='text-[14px]'] {
+  font-size: max(14px, calc(14px * var(--app-font-scale, 1))) !important;
+}
+[data-font-scale] [class*='text-[15px]'] {
+  font-size: calc(15px * var(--app-font-scale, 1)) !important;
+}
+
+/* 针对全站 text-xs 的防缩放保护：即使用户切换到 90% 紧凑缩放档位，也绝不下探低于 12px */
+.text-xs,
+[data-font-scale] .text-xs {
+  font-size: max(12px, calc(0.8125rem * var(--app-font-scale, 1)));
+}
+
+@utility text-2xs {
+  font-size: max(13px, calc(0.8125rem * var(--app-font-scale, 1)));
+}
+
+@utility text-3xs {
+  font-size: max(13px, calc(0.8125rem * var(--app-font-scale, 1)));
+}
+
+/* ── Stitch Canvas Dot Grid Pattern ── */
+.dot-grid-canvas {
+  background-color: #f8fafc;
+  background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.dark .dot-grid-canvas {
+  background-color: #0b1120;
+  background-image: radial-gradient(#334155 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+/* ── Stitch Peer Review Danmaku Animation ── */
+@keyframes danmaku-slide {
+  0% {
+    transform: translateX(100vw);
+  }
+  100% {
+    transform: translateX(-120vw);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-danmaku-slide {
+    animation: danmaku-slide 14s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-danmaku-slide {
+    animation: none;
+    right: auto !important;
+    inset-inline-start: 1rem;
+    max-inline-size: calc(100% - 2rem);
+  }
+  .animate-bounce,
+  .animate-ping,
+  .animate-pulse,
+  .animate-in,
+  .animate-fade-in {
+    animation: none;
+  }
+  .animate-spin {
+    animation-duration: 6s;
+  }
+}
+
+/* ── Modern Forms & Accessible Validation (#489) ── */
+@layer components {
+  .field-sizing-auto {
+    field-sizing: content;
+    min-block-size: 4.5rem;
+    max-block-size: 24rem;
+    resize: vertical;
+  }
+
+  /* Only highlight invalid controls after interaction or explicit aria-invalid="true",
+     wrapping :user-invalid in :is() so unsupported selectors never drop the whole rule. */
+  :is(input, select, textarea):is(:user-invalid, .user-invalid-fallback),
+  :is(input, select, textarea)[aria-invalid='true'] {
+    border-color: #dc2626;
+  }
+
+  .table-scroll-region {
+    overflow-x: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+  }
+
+  .table-scroll-region:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 0.75rem;
+  }
+
+  .responsive-data-table th,
+  .responsive-data-table td {
+    vertical-align: middle;
+  }
+
+  @container (width < 540px) {
+    .responsive-data-table[data-stack-mobile='true'],
+    .responsive-data-table[data-stack-mobile='true'] thead,
+    .responsive-data-table[data-stack-mobile='true'] tbody,
+    .responsive-data-table[data-stack-mobile='true'] tr,
+    .responsive-data-table[data-stack-mobile='true'] th,
+    .responsive-data-table[data-stack-mobile='true'] td {
+      display: block;
+      width: 100%;
+    }
+
+    .responsive-data-table[data-stack-mobile='true'] thead {
+      display: none;
+    }
+
+    .responsive-data-table[data-stack-mobile='true'] tbody tr {
+      margin-block-end: 0.75rem;
+      border: 1px solid var(--border-theme);
+      border-radius: 0.75rem;
+      padding: 0.5rem 0.75rem;
+      background-color: var(--bg-surface);
+    }
+
+    .responsive-data-table[data-stack-mobile='true'] tbody td,
+    .responsive-data-table[data-stack-mobile='true'] tbody th[scope='row'] {
+      padding-inline: 0.25rem;
+      padding-block: 0.35rem;
+      border-bottom: 1px solid var(--border-theme-subtle);
+      text-align: start;
+    }
+
+    .responsive-data-table[data-stack-mobile='true'] tbody td[data-label]::before {
+      content: attr(data-label) ': ';
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-inline-end: 0.35rem;
+    }
+  }
+}
+
+/* ── 互动白板现代 Web 能力层 ───────────────────────────────────────────────
+   1. Container Size Queries：白板插件卡片随自身宽高自适配布局；
+   2. Design Token Reactivity：暴露 --wb-readonly / --wb-layout / --wb-density，
+      配合 :where([data-wb-*]) 低权重兜底与 @container style() 渐进增强；
+   3. Popover + CSS Anchor Positioning：仅在 @supports (position-area: block-end)
+      下覆盖 inset/margin，避免无支持浏览器把浮层错位到 (0, 0)；
+   4. Scoped View Transitions：限定在白板局部容器作用域，不阻塞顶层工具栏与浮层。 */
+
+.wb-widget-container {
+  container-type: inline-size;
+  container-name: wb-widget;
+}
+
+.wb-canvas-scope[data-wb-readonly='true'] {
+  --wb-readonly: true;
+  --wb-density: compact;
+}
+
+.wb-canvas-scope[data-wb-readonly='false'] {
+  --wb-readonly: false;
+  --wb-density: comfortable;
+}
+
+.wb-canvas-scope[data-wb-layout='tiled'] {
+  --wb-layout: tiled;
+}
+
+.wb-canvas-scope[data-wb-layout='free'] {
+  --wb-layout: free;
+}
+
+:where([data-wb-readonly='true']) .wb-authoring-only {
+  display: none;
+}
+
+@container style(--wb-readonly: true) {
+  .wb-authoring-only {
+    display: none;
+  }
+}
+
+@container wb-widget (max-width: 280px) {
+  .wb-widget-compact-hide {
+    display: none;
+  }
+}
+
+/* ── 演示文稿控件条：标题栏内的窄宽降级（Issue IL0QDC）────────────────────
+   控件条搬进标题栏后，可用宽度 = 组件宽度 − 标题 − 宿主窗口按钮，空间不足时
+   必须收成纯图标（文字仍在 aria-label / title 里），否则会挤出标题栏。
+   判定用容器查询（按组件自身宽度），与视口宽度无关；容器查询已是 Baseline，
+   窄容器下默认就是「只留图标」这一安全默认形态，无需额外回退。 */
+.wb-presentation-host {
+  container-type: inline-size;
+  container-name: wb-presentation;
+}
+
+.presentation-control-label {
+  display: none;
+}
+
+/* 文件名需要可约束的宽度才能截断，故用 inline-block 而不是 inline */
+.presentation-control-file-name {
+  display: none;
+}
+
+@container wb-presentation (min-width: 64rem) {
+  .presentation-control-label {
+    display: inline;
+  }
+
+  .presentation-control-file-name {
+    display: inline-block;
+  }
+}
+
+.wb-anchored-popover[popover]:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@supports (position-area: block-end) {
+  .wb-anchored-popover[popover] {
+    inset: auto;
+    margin: 0;
+    margin-block-start: 6px;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+  }
+}
+
+.wb-scoped-transition-root {
+  view-transition-scope: all;
+}
+
+.wb-transition-card {
+  view-transition-name: match-element;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* 原生模态 <dialog> 滚动隔离：阻止弹层内或背景遮罩上的滚动穿透至底层页面 */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(15 23 42 / 0.55);
+  backdrop-filter: blur(4px);
+}
+
+@keyframes indeterminate-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.animate-indeterminate-progress {
+  animation: indeterminate-progress 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-indeterminate-progress {
+    animation: none;
+    width: 100%;
+    opacity: 0.7;
+  }
+}
+
+progress.community-loading-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  container-type: inline-size;
+  border-radius: 1e5px;
+  background: #e0e7ff;
+  --progress-bar-fill: #4f46e5;
+  --progress-bar-indeterminate-size: 30%;
+  --progress-bar-indeterminate-animation-duration: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.community-loading-progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+}
+
+progress.community-loading-progress:dir(rtl) {
+  --progress-bar-indeterminate-animation: community-progress-indeterminate
+    var(--progress-bar-indeterminate-animation-duration) infinite linear reverse;
+}
+
+progress.community-loading-progress:indeterminate {
+  --progress-bar-animation: var(
+    --progress-bar-indeterminate-animation,
+    community-progress-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear
+  );
+}
+
+progress.community-loading-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.community-loading-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  border-radius: 1e5px;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.community-loading-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  border-radius: 1e5px;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+@keyframes community-progress-indeterminate {
+  from,
+  to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+/* 确定型进度：实时作答看板的逐生进度条 */
+progress.ol-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 1e5px;
+  background: #e2e8f0;
+  --progress-bar-fill: #4f46e5;
+}
+
+progress.ol-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.ol-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  border-radius: 1e5px;
+  transition: inline-size 300ms ease-out;
+}
+
+progress.ol-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  border-radius: 1e5px;
+  transition: inline-size 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.ol-progress::-webkit-progress-value,
+  progress.ol-progress::-moz-progress-bar {
+    transition: none;
+  }
+}

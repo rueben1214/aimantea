@@ -1,0 +1,101 @@
+node_modules/
+build/
+dist/
+# deploy.sh 生成的 Nginx 配置（含本机绝对路径，不入库）
+nginx.generated.conf
+/plugins/
+coverage/
+# Vite 依赖预打包缓存（见 vite.config.ts 的 cacheDir）：
+# 放在仓库根而非 node_modules 下，避免 linked worktree 与主仓库共用同一份缓存。
+.vite-cache/
+.DS_Store
+*.log
+client_debug.log
+# 日志轮转产物（packages/core/observability/rotating-file-stream.ts）：
+# 形如 openlearn.log.1 / .2 …，不以 .log 结尾，必须单独忽略，
+# 否则 11MB+ 的轮转历史会被提交进版本库。
+*.log.*
+.env*
+!.env.example
+/packages/core/db/educational_os.db*
+!/packages/core/db/index.ts
+# 仓库根误落的 SQLite（未设 OPENLEARN_DB_PATH 时的一次性产物）
+/openlearn.db*
+# 插件数据归档（uninstall / orphan-data 的 purge 导出）默认写在
+# `<data>/plugin-data-exports`；没设 OPENLEARN_DATA_DIR 时会落在仓库根。
+/plugin-data-exports/
+.mf/
+.__mf__temp/
+.pnpmfile.cjs
+
+/.codegraph
+
+# Local developer scratch space (test scripts, screenshots, ad-hoc DB fixes).
+# These files must never be committed — they may contain mock admin tokens,
+# hard-coded UUIDs, and one-off DB mutation scripts that have no place in
+# the production codebase.
+scratch/
+
+# Python virtual environment and Sphinx build artifacts
+.venv/
+docs/_build/
+
+# Design & planning documents (not part of the system code)
+.planning/
+artifacts/
+architecture_governance_report.md
+AI_Courseware_Runtime_Prompt.md
+v2_plugins/docs_plugin_guide.md
+v2_plugins/courseware-hub/src_restored/
+OpenLearn_Milestone1_Security_Framework.md
+v2_plugins/*/storage/
+v2_plugins/*/.codegraph/
+v2_plugins/
+storage/
+uploads/
+# 仓库根误落的运行时素材目录（lesson-asset 等上传产物，不入库）
+/files/
+/.agents/skills
+/agent/skills
+graphify-out/
+test-cw.js
+package-lock.json
+test-results/
+temp_*.mjs
+temp_*.js
+backups/
+.workbuddy/
+.codebuddy/
+
+# 架构文档漂移审计（audit-tools）：只提交脚本，忽略运行生成物与 Python 缓存
+audit-tools/reports/
+audit-tools/__pycache__/
+.qoder/
+
+# Sphinx 构建时在 docs/ 下产生的 Python 缓存（conf.py 的 _slug 模块）
+docs/__pycache__/
+
+
+# 金丝雀测试临时插件目录（崩溃残留防护）
+server/__tests__/canary/.tmp-plugins-*
+
+# 第三方插件兼容性 CI 的临时 checkout 与打包产物
+.plugin-compatibility-sources/
+.plugin-compatibility-fixtures/
+# 产物 zip（插件构建产物不入库）
+*.zip
+# 桌面环境生成的回收站目录（freedesktop 规范：.Trash-<uid>）。
+# 在仓库根出现时会被 `git ls-files -co --exclude-standard` 扫进格式预算，
+# 而里面是别人（或工具）删掉的临时文件，不该由本仓库的格式门禁负责。
+.Trash-*/
+
+# repomix 生成的代码库索引包（单文件 16MB，纯派生产物，不入库）。
+# 配置随仓库保留：.repomix/*.config.json 可提交，.pack.md 不入库。
+/.repomix/*.pack.md
+
+# PDF 手册制品：不进版本控制，改走 GitHub Release 附件（scripts/export-handbooks-pdf.mjs 生成）
+docs/**/*.pdf
+
+# Phase 2.0：未知扩展点 slot 的启动期汇总日志（运行时产物）
+_extension-points-unknown.log
+/skills

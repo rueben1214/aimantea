@@ -1,0 +1,54 @@
+{
+  "name": "@openlearn/plugin-sdk",
+  "version": "3.8.0",
+  "description": "TypeScript types, DI tokens, CLI scaffolding & build tool for OpenLearn plugin development",
+  "keywords": [
+    "educational",
+    "lms",
+    "openlearn",
+    "plugin",
+    "sdk",
+    "types"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aymwoo/OpenLearn-Next-V2",
+    "directory": "packages/plugin-sdk"
+  },
+  "bin": {
+    "openlearn-plugin-sdk": "cli.mjs"
+  },
+  "files": [
+    "dist/",
+    "cli.mjs",
+    "scaffold/"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "prepublishOnly": "node build.mjs && node ../../scripts/assert-publishable.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.0",
+    "jszip": "^3.10.1",
+    "uuid": "^14.0.0"
+  },
+  "peerDependencies": {
+    "zod": ">=4"
+  }
+}

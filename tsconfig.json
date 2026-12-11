@@ -1,0 +1,47 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "strictBindCallApply": true,
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["./*"]
+    },
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "plugins": [
+      {
+        "name": "typescript-strict-plugin",
+        "paths": ["./packages/core/di"]
+      }
+    ]
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "docs/_build",
+    "storage",
+    "coverage",
+    "v2_plugins",
+    "plugins",
+    "skills",
+    "packages/core/esm-loader/__tests__/fixtures",
+    "packages/plugin-sdk/scaffold/templates",
+    "packages/core/__tests__/lti-provider-plugin.test.ts",
+    "scratch",
+    ".vite-cache"
+  ]
+}
