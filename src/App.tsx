@@ -147,6 +147,9 @@ export default function App() {
     );
   }
 
+  // AI-UP 风格皮肤仅作用于普通教师（管理员保持原生界面）
+  const isAiupGrow = activeRole === 'teacher' && session?.subRole !== 'administrator';
+
   return (
     <AcademicYearProvider>
       <AppDataProvider value={appData}>
@@ -161,7 +164,10 @@ export default function App() {
           )}
 
           {!isStageDisplayMode && (
-            <div className="flex h-screen bg-app text-main font-sans transition-colors duration-150">
+            <div
+              data-aiup-grow={isAiupGrow ? '' : undefined}
+              className="flex h-screen bg-app text-main font-sans transition-colors duration-150"
+            >
               <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-indigo-600 focus:text-white focus:text-sm focus:font-semibold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-white"
@@ -182,8 +188,8 @@ export default function App() {
                   />
                 )}
 
-                {/* Top Navbar */}
-                <AppHeader />
+                {/* Top Navbar（AI-UP 皮肤下由 TeacherView 自带顶栏，避免重复） */}
+                {!isAiupGrow && <AppHeader />}
 
                 <ProfileModal
                   open={profileOpen}
@@ -211,8 +217,8 @@ export default function App() {
                 <AppStatusBar />
               </div>
 
-              {/* 学生端不展示 OS 内核助手与 Shell 侧栏（含折叠态 OS Core Options 竖条） */}
-              {activeRole !== 'student' && <RightSidebar />}
+              {/* AI-UP 皮肤下隐藏 OS 内核助手侧栏；学生端与其他角色保持原逻辑 */}
+              {!isAiupGrow && <RightSidebar />}
 
               <AppModals />
 

@@ -1,0 +1,1489 @@
+/* ============================================================================
+ * AI-UP Grow 风格皮肤（教师端专用）
+ *
+ * 设计原则：
+ * 1. 所有规则限定在 [data-aiup-grow] 作用域内，不影响学生端 / 登录页 / 管理端。
+ * 2. 先覆盖平台既有 CSS 变量，让基于 Tailwind 的存量组件自动切换到 AI-UP 配色。
+ * 3. 新组件使用独立的 .aiup-* 类（原生 CSS，不依赖 Tailwind），便于整体移除。
+ * 4. 纯前端视觉改造，不涉及任何后端与数据结构。
+ * ========================================================================== */
+
+/* ── 1. 作用域内覆盖平台设计令牌 ─────────────────────────────────────────── */
+[data-aiup-grow] {
+  /* 平台语义变量覆盖：靛紫 → AI-UP 蓝，冷灰 → 中性灰 */
+  --bg-app: #f5f7fa;
+  --bg-surface: #ffffff;
+  --bg-surface-secondary: #f6f8fb;
+  --bg-surface-elevated: #ffffff;
+  --border-theme: #e8ebf0;
+  --border-theme-subtle: #f0f2f6;
+  --text-main: #1a2233;
+  --text-muted: #5b6675;
+  --text-subtle: #94a0b0;
+  --color-primary: #2563eb;
+  --color-primary-light: #eff5ff;
+  --color-primary-hover: #1d4ed8;
+  --primary-solid: #2563eb;
+  --primary-solid-hover: #1d4ed8;
+  --primary-ink: #2563eb;
+  --primary-ink-hover: #1d4ed8;
+
+  /* AI-UP 专用令牌 */
+  --aiup-blue: #2563eb;
+  --aiup-blue-hover: #1d4ed8;
+  --aiup-blue-soft: #eff5ff;
+  --aiup-blue-border: #d6e4ff;
+  --aiup-ink: #18202e;
+  --aiup-green: #16a34a;
+  --aiup-green-soft: #f0fdf4;
+  --aiup-danger: #dc2626;
+  --aiup-radius-card: 16px;
+  --aiup-radius: 10px;
+  --aiup-radius-sm: 8px;
+  --aiup-shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 2px 6px rgba(16, 24, 40, 0.05);
+  --aiup-shadow-float: 0 8px 24px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.08);
+  --aiup-nav-width: 64px;
+}
+
+/* App 根容器背景 */
+[data-aiup-grow] {
+  background-color: var(--bg-app);
+  color: var(--text-main);
+}
+
+/* ── 2. 通用卡片 / 按钮 / 徽章 / 输入 ───────────────────────────────────── */
+
+.aiup-card {
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: var(--aiup-radius-card);
+  box-shadow: var(--aiup-shadow-card);
+}
+
+.aiup-card-pad {
+  padding: 20px 22px;
+}
+
+.aiup-section-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--aiup-ink);
+  letter-spacing: -0.01em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aiup-section-title::before {
+  content: '';
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--aiup-blue);
+}
+
+/* 黑色实心主按钮 */
+.aiup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: var(--aiup-radius-sm);
+  padding: 9px 18px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.aiup-btn-primary {
+  background: var(--aiup-ink);
+  color: #ffffff;
+}
+
+.aiup-btn-primary:hover {
+  background: #000000;
+  transform: translateY(-1px);
+}
+
+/* 白底描边次按钮 */
+.aiup-btn-secondary {
+  background: #ffffff;
+  color: var(--aiup-ink);
+  border-color: var(--border-theme);
+}
+
+.aiup-btn-secondary:hover {
+  border-color: #c2cad6;
+  background: #fafbfd;
+}
+
+/* 蓝色文字按钮 */
+.aiup-btn-link {
+  background: transparent;
+  color: var(--aiup-blue);
+  padding: 4px 6px;
+  font-weight: 700;
+}
+
+.aiup-btn-link:hover {
+  color: var(--aiup-blue-hover);
+  text-decoration: underline;
+}
+
+/* 徽章 */
+.aiup-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  line-height: 1.5;
+}
+
+.aiup-badge-blue {
+  background: var(--aiup-blue-soft);
+  color: var(--aiup-blue);
+}
+
+.aiup-badge-green {
+  background: var(--aiup-green-soft);
+  color: var(--aiup-green);
+}
+
+.aiup-badge-gray {
+  background: #f2f4f7;
+  color: #667085;
+}
+
+/* 输入框 / 搜索框 */
+.aiup-input {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: var(--aiup-radius-sm);
+  padding: 8px 12px 8px 34px;
+  font-size: 13px;
+  color: var(--text-main);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aiup-input::placeholder {
+  color: var(--text-subtle);
+}
+
+.aiup-input:focus {
+  border-color: var(--aiup-blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.aiup-search-wrap {
+  position: relative;
+  width: 240px;
+  max-width: 100%;
+}
+
+.aiup-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-subtle);
+  pointer-events: none;
+}
+
+/* ── 3. 窄图标导航 ───────────────────────────────────────────────────────── */
+
+.aiup-icon-nav {
+  width: var(--aiup-nav-width);
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid var(--border-theme);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 0 12px;
+  height: 100%;
+}
+
+.aiup-nav-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 15px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+}
+
+.aiup-nav-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  width: 100%;
+  overflow-y: auto;
+  padding: 0 8px;
+}
+
+.aiup-nav-list::-webkit-scrollbar {
+  width: 0;
+}
+
+.aiup-nav-item {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a94a6;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  position: relative;
+  transition: all 0.15s ease;
+}
+
+.aiup-nav-item:hover {
+  background: #f2f6ff;
+  color: var(--aiup-blue);
+}
+
+.aiup-nav-item.is-active {
+  background: var(--aiup-blue-soft);
+  color: var(--aiup-blue);
+}
+
+.aiup-nav-item.is-active::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 20px;
+  border-radius: 0 3px 3px 0;
+  background: var(--aiup-blue);
+}
+
+.aiup-nav-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  margin-top: 8px;
+  cursor: pointer;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
+
+/* 导航工具提示 */
+.aiup-nav-item .aiup-tip {
+  position: absolute;
+  left: 52px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--aiup-ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 60;
+}
+
+.aiup-nav-item:hover .aiup-tip {
+  opacity: 1;
+}
+
+/* ── 4. 顶部 Header 精简（覆盖全局 AppHeader） ───────────────────────────── */
+
+[data-aiup-grow] header {
+  height: 60px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-theme);
+  box-shadow: none;
+}
+
+/* 隐藏顶部的版本号、主题/字体选择器、系统资源库、语言切换等，贴近 AI-UP 简洁度 */
+[data-aiup-grow] header [data-testid='app-build-commit'],
+[data-aiup-grow] header .aiup-hide-on-grow {
+  display: none !important;
+}
+
+.aiup-top-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #d97706;
+  background: #fffbeb;
+  border: 1px solid #fde9bd;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+/* ── 5. 欢迎横幅 ─────────────────────────────────────────────────────────── */
+
+.aiup-welcome {
+  position: relative;
+  border-radius: var(--aiup-radius-card);
+  padding: 28px 30px;
+  background: linear-gradient(120deg, #eef5ff 0%, #e6f0ff 55%, #f3f8ff 100%);
+  border: 1px solid var(--aiup-blue-border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.aiup-welcome-title {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--aiup-ink);
+  letter-spacing: -0.01em;
+  margin-bottom: 8px;
+}
+
+.aiup-welcome-sub {
+  font-size: 14px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.aiup-welcome-art {
+  flex-shrink: 0;
+  width: 120px;
+  height: 120px;
+  border-radius: 28px;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(37, 99, 235, 0.08));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--aiup-blue);
+}
+
+/* ── 6. 教学概况大数字 ───────────────────────────────────────────────────── */
+
+.aiup-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.aiup-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aiup-stat-num {
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 900;
+  color: var(--aiup-ink);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.aiup-stat-label {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.aiup-stat-accent {
+  color: var(--aiup-blue);
+}
+
+/* ── 7. 正在教学课程网格 ─────────────────────────────────────────────────── */
+
+.aiup-course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.aiup-course-card {
+  border: 1px solid var(--border-theme);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: flex;
+  flex-direction: column;
+}
+
+.aiup-course-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--aiup-shadow-float);
+  border-color: var(--aiup-blue-border);
+}
+
+.aiup-course-cover {
+  height: 110px;
+  background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--aiup-blue);
+}
+
+.aiup-course-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.aiup-course-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--aiup-ink);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.aiup-course-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: auto;
+}
+
+.aiup-course-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ── 8. 空状态 ───────────────────────────────────────────────────────────── */
+
+.aiup-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 20px;
+  color: var(--text-subtle);
+  gap: 12px;
+}
+
+.aiup-empty-text {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ── 9. AI 助手悬浮球 ────────────────────────────────────────────────────── */
+
+.aiup-fab {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid var(--aiup-blue-border);
+  box-shadow: var(--aiup-shadow-float);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--aiup-blue);
+  cursor: pointer;
+  z-index: 70;
+  transition: transform 0.18s ease;
+}
+
+.aiup-fab:hover {
+  transform: scale(1.08);
+}
+
+.aiup-fab-label {
+  position: absolute;
+  right: 64px;
+  background: var(--aiup-ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.aiup-fab:hover .aiup-fab-label {
+  opacity: 1;
+}
+
+/* ── 10. 静态占位（openlearn 缺失功能） ──────────────────────────────────── */
+
+.aiup-placeholder {
+  border: 1px dashed #cbd5e1;
+  border-radius: var(--aiup-radius);
+  background: repeating-linear-gradient(45deg, #fbfcfe, #fbfcfe 10px, #f6f8fb 10px, #f6f8fb 20px);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px;
+  text-align: center;
+}
+
+/* ── 11. 主内容滚动区布局 ───────────────────────────────────────────────── */
+
+.aiup-page {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px 40px;
+}
+
+.aiup-page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+
+.aiup-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ── 12. 响应式 ──────────────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .aiup-overview-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .aiup-search-wrap {
+    width: 100%;
+  }
+  .aiup-welcome {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .aiup-cgrid {
+    grid-template-columns: 1fr;
+  }
+  .aiup-promo {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .aiup-promo-main {
+    max-width: 100%;
+  }
+}
+
+/* ============================================================================
+ * 13. 第二阶段：AI-UP 全站页面体系
+ * ========================================================================== */
+
+/* ── 13.1 顶部栏（AI-UP 风格） ───────────────────────────────────────────── */
+
+.aiup-topbar {
+  height: 56px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 0 14px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-theme);
+}
+
+.aiup-logo-mark {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #4d8dff, #1664ff);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 3px 8px rgba(22, 100, 255, 0.28);
+}
+
+.aiup-logo-mark::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  width: 18px;
+  height: 22px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.35));
+  border-radius: 60% 40% 55% 45% / 45% 55% 45% 55%;
+  transform: rotate(-18deg);
+}
+
+.aiup-logo-text {
+  font-size: 17px;
+  font-weight: 900;
+  color: #0c0d0e;
+  letter-spacing: 0.2px;
+  margin-right: 6px;
+}
+
+.aiup-topbar-page {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1d2129;
+  padding-left: 10px;
+  border-left: 1px solid #e5e6eb;
+  line-height: 1.2;
+}
+
+.aiup-topbar-spacer {
+  flex: 1;
+}
+
+.aiup-topbar-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #1d2129;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.aiup-topbar-icon:hover {
+  background: #f2f5f9;
+}
+
+.aiup-points-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #1d2129;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  background: #fff;
+  white-space: nowrap;
+}
+
+.aiup-points-chip b {
+  color: #1664ff;
+  font-weight: 800;
+}
+
+.aiup-track-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #1d2129;
+  border: 1px solid #e5e6eb;
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* ── 13.2 页面骨架：标题 / 网格 / 工具条 ─────────────────────────────────── */
+
+.aiup-page-title {
+  font-size: 26px;
+  font-weight: 800;
+  color: #0c0d0e;
+  letter-spacing: -0.6px;
+  line-height: 1.25;
+}
+
+.aiup-page-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.aiup-card-flat {
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 12px;
+}
+
+.aiup-term-pill {
+  font-size: 12px;
+  color: #59616e;
+  background: #f6f8fa;
+  border-radius: 999px;
+  padding: 3px 12px;
+  white-space: nowrap;
+}
+
+.aiup-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ── 13.3 首页：宣传大卡 + 任务条 + 图文课程卡 ──────────────────────────── */
+
+.aiup-promo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 12px;
+  padding: 32px 34px;
+  min-height: 240px;
+  overflow: hidden;
+}
+
+.aiup-promo-main {
+  max-width: 54%;
+  position: relative;
+  z-index: 2;
+}
+
+.aiup-promo-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #59616e;
+  margin-bottom: 16px;
+}
+
+.aiup-promo-label::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1664ff;
+}
+
+.aiup-promo-title {
+  font-size: 34px;
+  line-height: 1.3;
+  font-weight: 800;
+  color: #0c0d0e;
+  letter-spacing: -1px;
+}
+
+.aiup-promo-sub {
+  margin-top: 14px;
+  margin-bottom: 22px;
+  font-size: 14px;
+  color: #59616e;
+}
+
+.aiup-promo-art {
+  width: 300px;
+  height: 300px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aiup-promo-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.aiup-promo-code {
+  position: absolute;
+  right: 34px;
+  bottom: 18px;
+  font-size: 11px;
+  letter-spacing: 2.5px;
+  color: #aab3c0;
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+.aiup-task-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #f6f8fa;
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-top: 20px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.aiup-task-strip:hover {
+  background: #eef5ff;
+}
+
+.aiup-task-strip-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #e8f0ff;
+  color: #1664ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.aiup-task-strip-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1d2129;
+}
+
+.aiup-task-strip-sub {
+  font-size: 12.5px;
+  color: #59616e;
+  margin-top: 3px;
+}
+
+.aiup-sync-note {
+  text-align: right;
+  font-size: 12px;
+  color: #aab3c0;
+  margin-top: 14px;
+}
+
+/* 2 列图文课程卡 */
+.aiup-cgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.aiup-ccard {
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.18s ease;
+}
+
+.aiup-ccard:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--aiup-shadow-float);
+  border-color: #d6e4ff;
+}
+
+.aiup-ccard-cover {
+  position: relative;
+  height: 170px;
+  background: linear-gradient(165deg, #eaf2fe 0%, #f7fbff 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.aiup-ccard-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.aiup-ccard-pill {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  background: #ffffff;
+  border: 1px solid #e5e6eb;
+  border-radius: 6px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d2129;
+  z-index: 2;
+}
+
+.aiup-ccard-body {
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.aiup-ccard-meta {
+  font-size: 12px;
+  color: #94a0b0;
+}
+
+.aiup-ccard-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0c0d0e;
+  line-height: 1.35;
+}
+
+.aiup-ccard-sub {
+  font-size: 13px;
+  color: #59616e;
+}
+
+.aiup-ccard-class {
+  font-size: 12.5px;
+  color: #59616e;
+}
+
+.aiup-ccard-div {
+  border-top: 1px solid var(--border-theme);
+  margin: 12px 0 8px;
+}
+
+.aiup-ccard-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+}
+
+.aiup-ccard-link {
+  font-size: 13px;
+  color: #1664ff;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+}
+
+.aiup-ccard-link:hover {
+  text-decoration: underline;
+}
+
+.aiup-ccard-link2 {
+  font-size: 13px;
+  color: #1d2129;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+}
+
+.aiup-ccard-link2:hover {
+  color: #1664ff;
+}
+
+/* ── 13.4 分段控件 / 统计块 / 进度条 / 表格 ─────────────────────────────── */
+
+.aiup-segments {
+  display: inline-flex;
+  gap: 2px;
+  background: #f6f8fa;
+  border-radius: 8px;
+  padding: 3px;
+}
+
+.aiup-seg {
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #59616e;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.aiup-seg.on {
+  background: #ffffff;
+  color: #1664ff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+
+.aiup-statgrid {
+  display: grid;
+  gap: 16px;
+}
+
+.aiup-statcard {
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 10px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aiup-statcard-num {
+  font-size: 28px;
+  font-weight: 800;
+  color: #0c0d0e;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.aiup-statcard-label {
+  font-size: 12.5px;
+  color: #59616e;
+  font-weight: 600;
+}
+
+.aiup-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.aiup-progress-label {
+  font-size: 13px;
+  color: #59616e;
+  width: 86px;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.aiup-progress {
+  flex: 1;
+  height: 8px;
+  background: #eff1f4;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.aiup-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.aiup-progress-value {
+  font-size: 12.5px;
+  color: #1d2129;
+  font-weight: 700;
+  width: 92px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.aiup-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.aiup-table th {
+  text-align: left;
+  font-weight: 600;
+  color: #59616e;
+  padding: 11px 14px;
+  background: #f6f8fa;
+  border-bottom: 1px solid var(--border-theme);
+  white-space: nowrap;
+}
+
+.aiup-table td {
+  padding: 14px;
+  border-bottom: 1px solid #f0f2f6;
+  color: #1d2129;
+  vertical-align: middle;
+}
+
+.aiup-table tr:hover td {
+  background: #fafbfd;
+}
+
+.aiup-table-wrap {
+  overflow-x: auto;
+}
+
+/* ── 13.5 分档柱状 / 能力雷达 / 薄弱点 ─────────────────────────────────── */
+
+.aiup-bargroup {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 12px 0 0;
+  min-height: 140px;
+}
+
+.aiup-barcol {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.aiup-barcol > b {
+  width: 30px;
+  background: linear-gradient(180deg, #a9c9ff, #1664ff);
+  border-radius: 4px 4px 0 0;
+  display: block;
+}
+
+.aiup-barcol > span {
+  font-size: 12px;
+  color: #59616e;
+}
+
+.aiup-barcol > em {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d2129;
+  font-style: normal;
+}
+
+.aiup-radar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.aiup-radar-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 160px;
+}
+
+.aiup-radar-legend div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #59616e;
+}
+
+.aiup-radar-legend b {
+  color: #1d2129;
+}
+
+.aiup-weak-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.aiup-weak-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 0;
+  border-bottom: 1px solid #f0f2f6;
+  font-size: 13.5px;
+  color: #1d2129;
+}
+
+.aiup-weak-item:last-child {
+  border-bottom: none;
+}
+
+.aiup-weak-count {
+  font-size: 12.5px;
+  color: #59616e;
+  white-space: nowrap;
+}
+
+/* ── 13.6 上传区 / 工具卡 / 岗位卡 / 提示条 ─────────────────────────────── */
+
+.aiup-dropzone {
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 26px 20px;
+  text-align: center;
+  color: #94a3b8;
+  background: #fbfcfe;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aiup-dropzone:hover {
+  border-color: #1664ff;
+  color: #1664ff;
+  background: #f6faff;
+}
+
+.aiup-textarea {
+  width: 100%;
+  min-height: 150px;
+  border: 1px solid var(--border-theme);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 13.5px;
+  color: #1d2129;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+  line-height: 1.7;
+  background: #fff;
+}
+
+.aiup-textarea:focus {
+  border-color: #1664ff;
+  box-shadow: 0 0 0 3px rgba(22, 100, 255, 0.1);
+}
+
+.aiup-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #bb3440;
+  background: #faeff0;
+  border: 1px solid #f2d6d9;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.aiup-toolcard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.aiup-tool-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #eaf2fe, #d7e7ff);
+  color: #1664ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.aiup-tool-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #0c0d0e;
+}
+
+.aiup-tool-meta {
+  font-size: 12.5px;
+  color: #59616e;
+  margin-top: 2px;
+}
+
+.aiup-jobcard {
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 12px;
+  padding: 20px 22px;
+}
+
+.aiup-job-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.aiup-job-name {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0c0d0e;
+}
+
+.aiup-job-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #59616e;
+}
+
+.aiup-job-stat b {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0c0d0e;
+}
+
+.aiup-candidate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #f6f8fa;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: #1d2129;
+}
+
+/* 侧栏「更多」二级菜单 */
+.aiup-more-pop {
+  position: absolute;
+  left: 58px;
+  bottom: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 10px;
+  box-shadow: var(--aiup-shadow-float);
+  padding: 6px;
+  min-width: 176px;
+  z-index: 80;
+}
+
+.aiup-more-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a0b0;
+  padding: 6px 12px 4px;
+  letter-spacing: 0.5px;
+}
+
+.aiup-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  color: #1d2129;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.aiup-more-item:hover {
+  background: #f2f6ff;
+  color: #1664ff;
+}
+
+/* 侧栏红点 */
+.aiup-nav-dot {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #1664ff;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+/* AI 助手浮卡（泰睿） */
+.aiup-robot {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 12px;
+  box-shadow: var(--aiup-shadow-float);
+  padding: 10px 14px 10px 10px;
+  cursor: pointer;
+  z-index: 70;
+}
+
+.aiup-robot-face {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(150deg, #eaf2fe, #cfe2ff);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1664ff;
+  font-size: 20px;
+}
+
+.aiup-robot-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #1664ff;
+  line-height: 1.3;
+}
+
+.aiup-robot-sub {
+  font-size: 12px;
+  color: #59616e;
+}
+
+/* 用户弹层 */
+.aiup-user-pop {
+  position: absolute;
+  left: 58px;
+  bottom: 12px;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 10px;
+  box-shadow: var(--aiup-shadow-float);
+  padding: 6px;
+  min-width: 168px;
+  z-index: 80;
+}
+

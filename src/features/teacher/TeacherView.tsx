@@ -13,7 +13,21 @@ import type {
   SessionType,
   ProcessType,
 } from '../../types/app';
-import { NavigationSidebar } from '../shared/NavigationSidebar';
+import { AiupIconNav } from './aiup/AiupIconNav';
+import { AiupTopBar } from './aiup/AiupTopBar';
+import { AiupClassesPage } from './aiup/pages/AiupClassesPage';
+import { AiupResourcesPage } from './aiup/pages/AiupResourcesPage';
+import { AiupPreparePage } from './aiup/pages/AiupPreparePage';
+import { AiupAssignPage } from './aiup/pages/AiupAssignPage';
+import { AiupReviewPage } from './aiup/pages/AiupReviewPage';
+import { AiupAnalyticsPage } from './aiup/pages/AiupAnalyticsPage';
+import {
+  AiupPointsPage,
+  AiupLabPage,
+  AiupJobPage,
+  AiupInterviewPage,
+} from './aiup/pages/AiupPlaceholderPages';
+import './aiup/aiup-grow.css';
 import { PluginTabPanel } from '../../components/PluginTabPanel';
 import { ActiveClassFloatingPill } from '../classroom/ActiveClassFloatingPill';
 
@@ -42,10 +56,48 @@ import { useThemeStore } from '../../store/themeStore';
 import { isModePacksEnabled } from '../classroom/mode-pack/flags';
 import { ModePackSegmentTypeBridge } from '../classroom/mode-pack/ModePackSegmentTypeBridge';
 
+/** AI-UP 页面标题映射（顶栏展示当前页面名）。 */
+const TITLES: Record<string, string> = {
+  dashboard: '课程教学',
+  classes: '我的班级',
+  classes_detail: '我的班级',
+  points: '我的积分',
+  resources: '课程资源',
+  lab: '实训工具',
+  prepare: '开课备课',
+  assign: '作业下发',
+  review: '作业批改',
+  analytics: '学情分析',
+  job: '岗位分析',
+  interview: '面试推荐',
+  courses: '课程管理',
+  assessments: '测评中心',
+  timetable: '课表管理',
+  computer_labs: '机房管理',
+  plugins: '插件中心',
+  help: '帮助文档',
+  live_class: '互动课堂',
+  lesson_editor: '备课',
+  xuean_editor: '备课',
+};
+
+/** 由 AI-UP 独立页面直接渲染（自带内边距与滚动）的 tab。 */
+const AIUP_PAGE_TABS = [
+  'classes',
+  'points',
+  'resources',
+  'lab',
+  'prepare',
+  'assign',
+  'review',
+  'analytics',
+  'job',
+  'interview',
+];
+
 /**
  * TeacherView is the single routing wrapper for the entire `teacher` branch of App.tsx.
- * C1-R3j: 全部 tab 组件与 NavigationSidebar 均已改经 AppDataContext 取数。
- * TeacherView 自身成为 0 props 的纯路由与布局分发容器。
+ * 第二阶段：导航、顶栏、首页与各功能页均切换为 AI-UP 风格；原功能保留在「更多 / 系统」。
  */
 export interface TeacherViewProps {
   [key: string]: any;
@@ -56,7 +108,7 @@ export function TeacherView(_props: TeacherViewProps = {}) {
   const teacherTab = _props.teacherTab ?? appData?.teacherTab ?? 'dashboard';
   const teacherLayout = useThemeStore((s) => s.resolvedLayouts.teacher);
 
-  // Keep-Alive 互动课堂保活状态：只要挂载过或正在上课，即便切到其他功能 Tab 也不卸载白板 DOM 与课件 iframe
+  // Keep-Alive 互动课堂保活状态
   const [hasMountedLiveClass, setHasMountedLiveClass] = useState(
     teacherTab === 'live_class' || Boolean(appData?.liveClassIsActive),
   );
@@ -70,103 +122,133 @@ export function TeacherView(_props: TeacherViewProps = {}) {
     }
   }, [shouldRenderLiveClass, hasMountedLiveClass]);
 
-  const containerFlexClass =
-    teacherLayout.navPosition === 'top'
-      ? 'flex-col'
-      : teacherLayout.navPosition === 'right'
-        ? 'flex-row-reverse'
-        : 'flex-row';
+  const pageTitle = TITLES[teacherTab] ?? (teacherTab.startsWith('admin_') ? '管理后台' : '教师工作台');
 
-  const workspaceMaxWidthClass =
-    teacherLayout.contentMaxWidth === 'focused'
-      ? 'max-w-5xl mx-auto w-full'
-      : teacherLayout.contentMaxWidth === 'wide'
-        ? 'max-w-7xl mx-auto w-full'
-        : 'w-full';
+  const renderAiupPage = () => {
+    switch (teacherTab) {
+      case 'classes':
+        return <AiupClassesPage />;
+      case 'points':
+        return <AiupPointsPage />;
+      case 'resources':
+        return <AiupResourcesPage />;
+      case 'lab':
+        return <AiupLabPage />;
+      case 'prepare':
+        return <AiupPreparePage />;
+      case 'assign':
+        return <AiupAssignPage />;
+      case 'review':
+        return <AiupReviewPage />;
+      case 'analytics':
+        return <AiupAnalyticsPage />;
+      case 'job':
+        return <AiupJobPage />;
+      case 'interview':
+        return <AiupInterviewPage />;
+      default:
+        return null;
+    }
+  };
+
+  const isAiupPage = AIUP_PAGE_TABS.includes(teacherTab);
 
   return (
     <div
-      data-teacher-nav-position={teacherLayout.navPosition}
+      data-teacher-nav-position="left"
       data-teacher-content-width={teacherLayout.contentMaxWidth}
       data-theme-bg-canvas="teacher"
-      className={`flex-1 overflow-hidden flex ${containerFlexClass} bg-app text-main relative transition-colors duration-150`}
+      className="flex-1 overflow-hidden flex flex-row bg-app text-main relative transition-colors duration-150"
     >
-      <NavigationSidebar navPosition={teacherLayout.navPosition} />
+      <AiupIconNav />
 
-      <div className={`flex-1 p-6 overflow-hidden flex gap-6 relative ${workspaceMaxWidthClass}`}>
-        {/* 全局授课中悬浮监控胶囊：老师切到其他页面时常驻显示倒计时与学情 */}
-        <ActiveClassFloatingPill />
+      <div className="flex-1 min-w-0 overflow-hidden flex flex-col relative">
+        <AiupTopBar pageTitle={pageTitle} />
 
-        {/* Phase 9: Dynamic plugin tab content — catch-all for non-hardcoded tabs */}
-        {[
-          'dashboard',
-          'lesson_editor',
-          'xuean_editor',
-          'live_class',
-          'plugins',
-          'courses',
-          'classes',
-          'timetable',
-          'admin_directory',
-          'help',
-          'computer_labs',
-          'assessments',
-        ].includes(teacherTab) || teacherTab.startsWith('admin_') ? null : (
-          <PluginTabPanel activeNavPlugin={teacherTab.includes('/') ? teacherTab.split('/')[0] : null} />
-        )}
+        <div className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
+          {/* 全局授课中悬浮监控胶囊 */}
+          <ActiveClassFloatingPill />
 
-        <ModePackSegmentTypeBridge />
-
-        <Suspense
-          fallback={
-            <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] text-slate-400 gap-3">
-              <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-              <span className="text-sm font-medium">加载视图中...</span>
-            </div>
-          }
-        >
-          {/* Keep-Alive 互动白板常驻保活容器 */}
-          {shouldRenderLiveClass && (
-            <div
-              id="live-class-keep-alive-wrapper"
-              data-testid="live-class-keep-alive-wrapper"
-              style={{ display: teacherTab === 'live_class' ? 'flex' : 'none' }}
-              className={`flex-grow flex-1 flex flex-col min-h-0 min-w-0 ${
-                teacherTab === 'live_class' ? '' : 'hidden'
-              }`}
-            >
-              <LiveClassroomView />
-            </div>
+          {/* 未硬编码的插件 tab 兜底 */}
+          {[
+            'dashboard',
+            'lesson_editor',
+            'xuean_editor',
+            'live_class',
+            'plugins',
+            'courses',
+            'classes',
+            'timetable',
+            'admin_directory',
+            'help',
+            'computer_labs',
+            'assessments',
+          ].includes(teacherTab) ||
+          AIUP_PAGE_TABS.includes(teacherTab) ||
+          teacherTab === 'classes_detail' ||
+          teacherTab.startsWith('admin_') ? null : (
+            <PluginTabPanel activeNavPlugin={teacherTab.includes('/') ? teacherTab.split('/')[0] : null} />
           )}
 
-          {teacherTab === 'dashboard' ? (
-            <Dashboard />
-          ) : teacherTab === 'lesson_editor' || teacherTab === 'xuean_editor' ? (
-            isModePacksEnabled() ? (
-              <ModePackPrepShell requestedTab={teacherTab} />
-            ) : teacherTab === 'lesson_editor' ? (
-              <LessonEditorView />
+          <ModePackSegmentTypeBridge />
+
+          <Suspense
+            fallback={
+              <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] text-slate-400 gap-3">
+                <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+                <span className="text-sm font-medium">加载视图中...</span>
+              </div>
+            }
+          >
+            {/* Keep-Alive 互动白板常驻保活容器 */}
+            {shouldRenderLiveClass && (
+              <div
+                id="live-class-keep-alive-wrapper"
+                data-testid="live-class-keep-alive-wrapper"
+                style={{ display: teacherTab === 'live_class' ? 'flex' : 'none' }}
+                className={`flex-grow flex-1 flex flex-col min-h-0 min-w-0 ${
+                  teacherTab === 'live_class' ? '' : 'hidden'
+                }`}
+              >
+                <LiveClassroomView />
+              </div>
+            )}
+
+            {teacherTab === 'dashboard' ? (
+              <Dashboard />
+            ) : isAiupPage ? (
+              renderAiupPage()
             ) : (
-              <XueanEditor />
-            )
-          ) : teacherTab === 'live_class' ? null : teacherTab === 'plugins' ? (
-            <PluginView />
-          ) : teacherTab === 'courses' ? (
-            <CourseManagement />
-          ) : teacherTab === 'classes' ? (
-            <ClassesView />
-          ) : teacherTab === 'timetable' ? (
-            <TimetableView />
-          ) : teacherTab.startsWith('admin_') ? (
-            <AdminDirectoryView initialModule={teacherTab.slice('admin_'.length)} />
-          ) : teacherTab === 'computer_labs' ? (
-            <ComputerLabView />
-          ) : teacherTab === 'assessments' ? (
-            <AssessmentCenter />
-          ) : teacherTab === 'help' ? (
-            <HelpView />
-          ) : null}
-        </Suspense>
+              <div className="flex-1 min-h-0 overflow-auto p-6">
+                {teacherTab === 'lesson_editor' || teacherTab === 'xuean_editor' ? (
+                  isModePacksEnabled() ? (
+                    <ModePackPrepShell requestedTab={teacherTab} />
+                  ) : teacherTab === 'lesson_editor' ? (
+                    <LessonEditorView />
+                  ) : (
+                    <XueanEditor />
+                  )
+                ) : teacherTab === 'live_class' ? null : teacherTab === 'plugins' ? (
+                  <PluginView />
+                ) : teacherTab === 'courses' ? (
+                  <CourseManagement />
+                ) : teacherTab === 'classes_detail' ? (
+                  <ClassesView />
+                ) : teacherTab === 'timetable' ? (
+                  <TimetableView />
+                ) : teacherTab.startsWith('admin_') ? (
+                  <AdminDirectoryView initialModule={teacherTab.slice('admin_'.length)} />
+                ) : teacherTab === 'computer_labs' ? (
+                  <ComputerLabView />
+                ) : teacherTab === 'assessments' ? (
+                  <AssessmentCenter />
+                ) : teacherTab === 'help' ? (
+                  <HelpView />
+                ) : null}
+              </div>
+            )}
+          </Suspense>
+        </div>
       </div>
     </div>
   );

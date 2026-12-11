@@ -93,6 +93,9 @@ export function AppHeader(props: AppHeaderProps) {
   const onBlockedNavigate = props.onBlockedNavigate ?? appData?.notifyLockedNavigation;
   const timetableOcrTask = useAsyncTaskStore((s) => s.timetableOcrTask);
 
+  // AI-UP 皮肤：普通教师视图下隐藏主题/字体/资源库/语言/数据库等运维控件
+  const isGrow = activeRole === 'teacher' && session?.subRole !== 'administrator';
+
   // 独立弹窗模式下渲染轻量化互动课堂专属 Header
   if (appData?.isStudentLiveMode) {
     return <StudentLiveHeader />;
@@ -218,8 +221,8 @@ export function AppHeader(props: AppHeaderProps) {
           slotProps={{ lang, activeRole, teacherTab, setTeacherTab }}
         />
 
-        {/* Dashboard nav entry：仅教师端显示；学生端回首页走品牌 Logo */}
-        {activeRole === 'teacher' && (
+        {/* Dashboard nav entry：仅教师端显示；学生端回首页走品牌 Logo；AI-UP 皮肤下隐藏 */}
+        {activeRole === 'teacher' && !isGrow && (
           <button
             onClick={goToDashboard}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
@@ -416,8 +419,8 @@ export function AppHeader(props: AppHeaderProps) {
             slotProps={{ session, currentRole: activeRole, lang }}
           />
         </div>
-        {/* 学生端顶部不再显示系统资源库入口：改由首页「系统资源库」卡片进入 */}
-        {activeRole !== 'student' && (
+        {/* 学生端顶部不再显示系统资源库入口；AI-UP 皮肤下隐藏 */}
+        {activeRole !== 'student' && !isGrow && (
           <button
             onClick={() => setIsSystemResourceLibraryOpen(true)}
             className="flex items-center gap-1.5 hover:text-primary-theme transition-colors bg-surface text-main px-3 py-1.5 rounded-md border border-theme shadow-sm font-medium cursor-pointer"
@@ -426,16 +429,18 @@ export function AppHeader(props: AppHeaderProps) {
             {lang === 'zh' ? '系统资源库' : 'System Resource Library'}
           </button>
         )}
-        <button
-          onClick={toggleLanguage}
-          title={lang === 'zh' ? 'Switch to English' : '切换为中文'}
-          className="p-2 hover:bg-surface-secondary text-main transition-colors bg-surface rounded-lg border border-theme shadow-3xs flex items-center justify-center shrink-0 cursor-pointer"
-        >
-          <Globe size={16} />
-        </button>
+        {!isGrow && (
+          <button
+            onClick={toggleLanguage}
+            title={lang === 'zh' ? 'Switch to English' : '切换为中文'}
+            className="p-2 hover:bg-surface-secondary text-main transition-colors bg-surface rounded-lg border border-theme shadow-3xs flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Globe size={16} />
+          </button>
+        )}
 
-        <FontSizeSelector lang={lang} />
-        <ThemeSelector lang={lang} />
+        {!isGrow && <FontSizeSelector lang={lang} />}
+        {!isGrow && <ThemeSelector lang={lang} />}
 
         {/* Database Connection Status Icon Indicator */}
         {/* Database Connection Status Icon Indicator
@@ -444,7 +449,7 @@ export function AppHeader(props: AppHeaderProps) {
          * 只会恒定拿到 403（每 5s 一次），而且它本身是平台运维指标
          * （page_size / integrity_check 等 SQLite 内部信息），不应该出现在
          * 学生界面上。 */}
-        {activeRole !== 'student' &&
+        {activeRole !== 'student' && !isGrow &&
           (() => {
             const statusColor =
               dbStatus === 'error' || !dbConnected
