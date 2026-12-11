@@ -30,6 +30,9 @@ RUN pnpm install --frozen-lockfile
 
 # 复制源码并构建（SDK dist、前端、插件、服务端 bundle）
 COPY . .
+# 大型前端构建（4382 个模块）需要超过 Node 默认约 2GB 的堆内存，否则 vite 会 OOM。
+# 仅作用于本构建阶段；生产阶段是独立 FROM，不会继承此变量。
+ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN pnpm run build && node scripts/verify-plugin-sdk-entry.mjs
 
 # esbuild 必须留在 dependencies：安装插件时宿主会动态 import('esbuild')。
@@ -75,7 +78,8 @@ ENV LOG_DIR=/data/logs
 ENV OPENLEARN_PLUGINS_DIR=/data/plugins
 
 # 镜像里必须能按发布入口加载 SDK；符号链接断了就在这里失败，而不是等到运行时。
-RUN node scripts/verify-plugin-sdk-entry.mjs && chmod 755 /usr/local/bin/docker-entrypoint.sh
+# sed 去除可能存在的 CR，防御 Windows CRLF 导致 shebang 找不到解释器。
+RUN node scripts/verify-plugin-sdk-entry.mjs && sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod 755 /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 9000
 

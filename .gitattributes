@@ -1,0 +1,2 @@
+# 强制 shell 脚本使用 LF，避免 Windows 检出为 CRLF 导致容器内 #!/bin/sh 无法执行
+*.sh text eol=lf
