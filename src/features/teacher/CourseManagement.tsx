@@ -178,7 +178,7 @@ export function CourseManagement() {
   }
 
   return (
-    <div className="flex-1 flex flex-col gap-6 h-full overflow-y-auto">
+    <div className="flex-1 flex flex-col gap-6 h-full overflow-y-auto p-6">
       <div className="flex-1 bg-white border border-gray-200 rounded-xl shadow-sm flex flex-col min-h-0">
         <div className="p-4 border-b border-gray-100 flex items-center justify-between shrink-0">
           <h3 className="font-medium text-gray-700 flex items-center gap-2">

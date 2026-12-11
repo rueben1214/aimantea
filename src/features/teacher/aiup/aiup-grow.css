@@ -319,6 +319,202 @@
   opacity: 1;
 }
 
+/* ── 3.1 侧栏展开态（对齐 AI-UP 原站：logo + 分组 + 图标文字 + 收起按钮） ── */
+
+.aiup-icon-nav {
+  position: relative;
+  transition: width 0.18s ease;
+}
+
+.aiup-icon-nav.is-expanded {
+  width: 236px;
+  align-items: stretch;
+  padding: 14px 6px 12px;
+}
+
+.aiup-nav-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 10px;
+  margin-bottom: 14px;
+}
+
+.aiup-icon-nav:not(.is-expanded) .aiup-nav-head {
+  flex-direction: column;
+  gap: 10px;
+  padding: 0;
+}
+
+.aiup-nav-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.aiup-icon-nav .aiup-logo-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.aiup-nav-brand-text {
+  font-size: 16.5px;
+  font-weight: 800;
+  color: #0c0d0e;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.aiup-nav-toggle {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-theme);
+  background: #ffffff;
+  color: #59616e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aiup-nav-toggle:hover {
+  background: #f2f6ff;
+  border-color: #c9dbfa;
+  color: var(--aiup-blue);
+}
+
+.aiup-icon-nav:not(.is-expanded) .aiup-nav-toggle {
+  margin-left: 0;
+}
+
+.aiup-nav-scroll {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.aiup-nav-scroll::-webkit-scrollbar {
+  width: 0;
+}
+
+.aiup-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.aiup-icon-nav:not(.is-expanded) .aiup-nav-group {
+  align-items: center;
+}
+
+.aiup-nav-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px 3px;
+  border: none;
+  background: none;
+  color: #94a0b0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.aiup-nav-group-head:hover {
+  color: #59616e;
+}
+
+/* 展开态菜单项：整行、左对齐、带文字 */
+.aiup-icon-nav.is-expanded .aiup-nav-item {
+  width: 100%;
+  height: 42px;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #4b5565;
+}
+
+.aiup-icon-nav.is-expanded .aiup-nav-item.is-active {
+  background: var(--aiup-blue-soft);
+  color: var(--aiup-blue);
+  font-weight: 700;
+}
+
+.aiup-icon-nav.is-expanded .aiup-nav-item.is-active::before {
+  display: none;
+}
+
+.aiup-nav-label {
+  display: none;
+}
+
+.aiup-icon-nav.is-expanded .aiup-nav-label {
+  display: inline;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aiup-icon-nav.is-expanded .aiup-nav-item .aiup-tip {
+  display: none;
+}
+
+.aiup-icon-nav.is-expanded .aiup-nav-dot {
+  position: static;
+  margin-left: auto;
+}
+
+.aiup-nav-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px 2px;
+  position: relative;
+}
+
+.aiup-icon-nav:not(.is-expanded) .aiup-nav-foot {
+  flex-direction: column;
+  padding: 8px 0 0;
+}
+
+.aiup-nav-foot .aiup-nav-avatar {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.aiup-nav-user-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d2129;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── 4. 顶部 Header 精简（覆盖全局 AppHeader） ───────────────────────────── */
 
 [data-aiup-grow] header {
@@ -667,11 +863,10 @@
 }
 
 .aiup-topbar-page {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: #1d2129;
-  padding-left: 10px;
-  border-left: 1px solid #e5e6eb;
+  letter-spacing: -0.2px;
   line-height: 1.2;
 }
 
@@ -1471,6 +1666,290 @@
 .aiup-robot-sub {
   font-size: 12px;
   color: #59616e;
+}
+
+/* ── 14. 右侧抽屉（查看教学内容 / 开课班级） ────────────────────────────── */
+
+[data-aiup-grow] .aiup-drawer-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 13, 14, 0.28);
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+}
+
+[data-aiup-grow] .aiup-drawer {
+  width: min(720px, 100%);
+  height: 100%;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  box-shadow: -18px 0 48px rgba(12, 13, 14, 0.16);
+  animation: aiup-drawer-in 0.22s ease-out;
+}
+
+@keyframes aiup-drawer-in {
+  from {
+    transform: translateX(28px);
+    opacity: 0.5;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+[data-aiup-grow] .aiup-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--border-theme);
+}
+
+[data-aiup-grow] .aiup-drawer-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0c0d0e;
+  letter-spacing: -0.3px;
+  line-height: 1.35;
+}
+
+[data-aiup-grow] .aiup-drawer-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: #59616e;
+}
+
+[data-aiup-grow] .aiup-drawer-close {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-theme);
+  background: #ffffff;
+  color: #59616e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+[data-aiup-grow] .aiup-drawer-close:hover {
+  background: #f6f8fa;
+  color: #0c0d0e;
+}
+
+[data-aiup-grow] .aiup-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+[data-aiup-grow] .aiup-drawer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border-theme);
+  background: #fcfdfe;
+}
+
+[data-aiup-grow] .aiup-drawer-foot-info {
+  font-size: 12.5px;
+  color: #94a0b0;
+}
+
+/* 抽屉内的灰底说明条 / 只读提示条 */
+[data-aiup-grow] .aiup-drawer-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #f6f8fa;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: #59616e;
+}
+
+[data-aiup-grow] .aiup-drawer-note b {
+  color: #0c0d0e;
+}
+
+[data-aiup-grow] .aiup-drawer-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #f6f8fa;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: #59616e;
+}
+
+[data-aiup-grow] .aiup-drawer-rule {
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #59616e;
+}
+
+/* 折叠项（原站：整行可点，默认收起） */
+[data-aiup-grow] .aiup-fold {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid var(--border-theme);
+  border-radius: 10px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+[data-aiup-grow] .aiup-fold:hover {
+  border-color: #c9dbfa;
+  background: #fbfdff;
+}
+
+[data-aiup-grow] .aiup-fold-idx {
+  font-size: 12px;
+  font-weight: 800;
+  color: #1664ff;
+  background: #eaf2fe;
+  border-radius: 6px;
+  padding: 3px 7px;
+  flex-shrink: 0;
+}
+
+[data-aiup-grow] .aiup-fold-main {
+  flex: 1;
+  min-width: 0;
+}
+
+[data-aiup-grow] .aiup-fold-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0c0d0e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-aiup-grow] .aiup-fold-sub {
+  display: block;
+  font-size: 12px;
+  color: #94a0b0;
+  margin-top: 3px;
+}
+
+/* 抽屉内的紧凑表格 */[data-aiup-grow] .aiup-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+[data-aiup-grow] .aiup-mini-table th {
+  text-align: left;
+  font-weight: 600;
+  color: #94a0b0;
+  font-size: 11.5px;
+  padding: 8px 10px;
+  background: #fafbfc;
+  border-bottom: 1px solid var(--border-theme);
+  white-space: nowrap;
+}
+
+[data-aiup-grow] .aiup-mini-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border-theme-subtle);
+  color: #1d2129;
+  vertical-align: top;
+}
+
+[data-aiup-grow] .aiup-mini-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* 开课班级复选行 */
+[data-aiup-grow] .aiup-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-aiup-grow] .aiup-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-theme);
+  border-radius: 9px;
+  padding: 11px 14px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: #1d2129;
+  background: #ffffff;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+[data-aiup-grow] .aiup-check:hover {
+  border-color: #c9dbfa;
+}
+
+[data-aiup-grow] .aiup-check.on {
+  border-color: #1664ff;
+  background: #f7faff;
+}
+
+[data-aiup-grow] .aiup-check.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+[data-aiup-grow] .aiup-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #1664ff;
+  flex-shrink: 0;
+}
+
+[data-aiup-grow] .aiup-check-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-aiup-grow] .aiup-check-count {
+  font-size: 12px;
+  color: #94a0b0;
+  flex-shrink: 0;
+}
+
+[data-aiup-grow] .aiup-drawer-foot .aiup-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 760px) {
+  [data-aiup-grow] .aiup-drawer {
+    width: 100%;
+  }
 }
 
 /* 用户弹层 */

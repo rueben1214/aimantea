@@ -1,26 +1,15 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   GraduationCap,
-  Users,
-  Cloud,
   BookMarked,
-  Wrench,
+  Users,
   ClipboardPen,
-  Send,
-  Star,
-  BarChart3,
-  Globe,
-  UserCheck,
-  MoreHorizontal,
-  CalendarDays,
-  MonitorCog,
-  Puzzle,
-  CircleHelp,
-  Shield,
-  BookOpen,
+  Wrench,
   ClipboardList,
+  Cloud,
   LogOut,
   User,
+  PanelLeft,
 } from 'lucide-react';
 import { useAppData } from '../../../context/AppDataContext';
 
@@ -33,125 +22,117 @@ interface AiupMenuEntry {
   tab: string;
 }
 
-/** 与 AI-UP 左侧菜单严格一致的 11 项。 */
+/**
+ * 左侧菜单（顺序与项由用户指定，不再分组）：
+ * 课程教学 / 课程资源 / 我的班级 / 开课备课 / 实训工具 / 测评中心 / 我的积分
+ */
 const MENU: AiupMenuEntry[] = [
   { key: 'teach', label: '课程教学', icon: GraduationCap, tab: 'dashboard' },
-  { key: 'my_class', label: '我的班级', icon: Users, tab: 'classes' },
-  { key: 'points', label: '我的积分', icon: Cloud, tab: 'points' },
   { key: 'resource', label: '课程资源', icon: BookMarked, tab: 'resources' },
-  { key: 'lab', label: '实训工具', icon: Wrench, tab: 'lab' },
+  { key: 'my_class', label: '我的班级', icon: Users, tab: 'classes' },
   { key: 'prepare', label: '开课备课', icon: ClipboardPen, tab: 'prepare' },
-  { key: 'assign', label: '作业下发', icon: Send, tab: 'assign' },
-  { key: 'review', label: '作业批改', icon: Star, tab: 'review' },
-  { key: 'analytics', label: '学情分析', icon: BarChart3, tab: 'analytics' },
-  { key: 'job', label: '岗位分析', icon: Globe, tab: 'job' },
-  { key: 'interview', label: '面试推荐', icon: UserCheck, tab: 'interview' },
+  { key: 'lab', label: '实训工具', icon: Wrench, tab: 'lab' },
+  { key: 'assessment', label: '测评中心', icon: ClipboardList, tab: 'assessments' },
+  { key: 'points', label: '我的积分', icon: Cloud, tab: 'points' },
 ];
 
-/** 「更多 / 系统」里收纳 openlearn 原有功能，避免改造后丢失入口。 */
-const MORE_ITEMS: Array<{ label: string; icon: IconType; tab: string; adminOnly?: boolean }> = [
-  { label: '课程管理', icon: BookOpen, tab: 'courses' },
-  { label: '测评中心', icon: ClipboardList, tab: 'assessments' },
-  { label: '课表管理', icon: CalendarDays, tab: 'timetable' },
-  { label: '机房管理', icon: MonitorCog, tab: 'computer_labs' },
-  { label: '插件中心', icon: Puzzle, tab: 'plugins' },
-  { label: '帮助文档', icon: CircleHelp, tab: 'help' },
-  { label: '管理后台', icon: Shield, tab: 'admin_directory', adminOnly: true },
-];
+const NAV_STORAGE_KEY = 'aiup-nav-collapsed';
 
 export function AiupIconNav() {
   const appData = useAppData();
-  const { teacherTab, setTeacherTab, session, approvals } = appData;
-  const [moreOpen, setMoreOpen] = useState(false);
+  const { teacherTab, setTeacherTab, session, mainNavCollapsed, setMainNavCollapsed } = appData;
   const [userOpen, setUserOpen] = useState(false);
 
-  const isAdmin = session?.subRole === 'administrator';
-  const avatarChar = (session?.name || session?.username || '师').trim().charAt(0);
-  const reviewCount = approvals?.length ?? 0;
+  const expanded = !mainNavCollapsed;
 
-  // 高亮：课程教学=首页；原功能 tab 也归属到对应 AI-UP 菜单
+  // 侧栏展开/收缩状态跨刷新保持
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(NAV_STORAGE_KEY) === '1') setMainNavCollapsed(true);
+    } catch {
+      /* localStorage 不可用时按默认展开 */
+    }
+  }, [setMainNavCollapsed]);
+
+  const toggleNav = () => {
+    const next = !mainNavCollapsed;
+    setMainNavCollapsed(next);
+    try {
+      window.localStorage.setItem(NAV_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      /* 忽略写入失败 */
+    }
+  };
+
+  const avatarChar = (session?.name || session?.username || '师').trim().charAt(0);
+  const userName = session?.name || '教师';
+
+  // 高亮：原功能 tab 归属到最接近的菜单项；未匹配的不高亮
   const activeKey = (() => {
     const inMenu = MENU.find((m) => m.tab === teacherTab);
     if (inMenu) return inMenu.key;
     if (teacherTab === 'classes_detail') return 'my_class';
-    if (['courses'].includes(teacherTab)) return 'prepare';
-    if (['assessments'].includes(teacherTab)) return 'assign';
-    if (teacherTab.startsWith('admin_')) return '';
+    if (teacherTab === 'courses' || teacherTab === 'lesson_editor' || teacherTab === 'xuean_editor') return 'prepare';
     return '';
   })();
-
-  const handleMorePick = (tab: string) => {
-    setTeacherTab(tab);
-    setMoreOpen(false);
-  };
 
   const handleLogout = appData.handleLogout ?? appData.onLogout;
 
   return (
-    <nav className="aiup-icon-nav" aria-label="教师主导航" style={{ position: 'relative' }}>
-      <div className="aiup-nav-list">
-        {MENU.map((entry) => {
-          const Icon = entry.icon;
-          const isActive = activeKey === entry.key;
-          return (
-            <button
-              key={entry.key}
-              type="button"
-              onClick={() => setTeacherTab(entry.tab)}
-              aria-label={entry.label}
-              aria-current={isActive ? 'page' : undefined}
-              className={`aiup-nav-item${isActive ? ' is-active' : ''}`}
-            >
-              <Icon size={21} />
-              {entry.key === 'review' && reviewCount > 0 && (
-                <span className="aiup-nav-dot">{reviewCount}</span>
-              )}
-              <span className="aiup-tip">{entry.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 更多 / 系统入口 */}
-      <div style={{ position: 'relative', marginBottom: 6 }}>
+    <nav className={`aiup-icon-nav${expanded ? ' is-expanded' : ''}`} aria-label="教师主导航">
+      <div className="aiup-nav-head">
         <button
           type="button"
-          className="aiup-nav-item"
-          aria-label="更多系统功能"
-          onClick={() => setMoreOpen((v) => !v)}
+          className="aiup-nav-brand"
+          aria-label="回到首页"
+          title="回到首页"
+          onClick={() => setTeacherTab('dashboard')}
         >
-          <MoreHorizontal size={21} />
-          <span className="aiup-tip">更多 / 系统</span>
+          <span className="aiup-logo-mark" />
+          {expanded ? <span className="aiup-nav-brand-text">Aiiama 1.0</span> : null}
         </button>
+        <button
+          type="button"
+          className="aiup-nav-toggle"
+          aria-label={expanded ? '收起菜单' : '展开菜单'}
+          title={expanded ? '收起菜单' : '展开菜单'}
+          onClick={toggleNav}
+        >
+          <PanelLeft size={16} />
+        </button>
+      </div>
 
-        {moreOpen && (
-          <div className="aiup-more-pop">
-            <div className="aiup-more-title">系统功能</div>
-            {MORE_ITEMS.filter((it) => !it.adminOnly || isAdmin).map((it) => {
-              const Icon = it.icon;
-              return (
-                <button
-                  key={it.tab}
-                  type="button"
-                  className="aiup-more-item"
-                  onClick={() => handleMorePick(it.tab)}
-                >
-                  <Icon size={16} />
-                  {it.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
+      <div className="aiup-nav-scroll">
+        <div className="aiup-nav-group">
+          {MENU.map((entry) => {
+            const Icon = entry.icon;
+            const isActive = activeKey === entry.key;
+            return (
+              <button
+                key={entry.key}
+                type="button"
+                onClick={() => setTeacherTab(entry.tab)}
+                aria-label={entry.label}
+                aria-current={isActive ? 'page' : undefined}
+                title={expanded ? undefined : entry.label}
+                className={`aiup-nav-item${isActive ? ' is-active' : ''}`}
+              >
+                <Icon size={expanded ? 19 : 21} />
+                <span className="aiup-nav-label">{entry.label}</span>
+                <span className="aiup-tip">{entry.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* 用户头像 + 弹层 */}
-      <div style={{ position: 'relative' }}>
+      <div className="aiup-nav-foot">
         <div
           className="aiup-nav-avatar"
           role="button"
           tabIndex={0}
-          title={session?.name || '教师'}
+          title={userName}
           onClick={() => setUserOpen((v) => !v)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') setUserOpen((v) => !v);
@@ -159,11 +140,12 @@ export function AiupIconNav() {
         >
           {avatarChar}
         </div>
+        {expanded ? <span className="aiup-nav-user-name">{userName}</span> : null}
 
         {userOpen && (
           <div className="aiup-user-pop">
             <div className="aiup-more-title" style={{ color: '#1d2129', paddingTop: 8 }}>
-              {session?.name || '教师'}
+              {userName}
             </div>
             <button
               type="button"

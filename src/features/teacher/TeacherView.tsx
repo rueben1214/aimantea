@@ -218,6 +218,12 @@ export function TeacherView(_props: TeacherViewProps = {}) {
               <Dashboard />
             ) : isAiupPage ? (
               renderAiupPage()
+            ) : teacherTab === 'courses' ? (
+              // 课程管理内含课程编辑器：编辑器依赖 flex 父容器铺满高度，
+              // 因此这里不能套 overflow-auto + padding，内边距由列表视图自己负责。
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <CourseManagement />
+              </div>
             ) : (
               <div className="flex-1 min-h-0 overflow-auto p-6">
                 {teacherTab === 'lesson_editor' || teacherTab === 'xuean_editor' ? (
@@ -230,8 +236,6 @@ export function TeacherView(_props: TeacherViewProps = {}) {
                   )
                 ) : teacherTab === 'live_class' ? null : teacherTab === 'plugins' ? (
                   <PluginView />
-                ) : teacherTab === 'courses' ? (
-                  <CourseManagement />
                 ) : teacherTab === 'classes_detail' ? (
                   <ClassesView />
                 ) : teacherTab === 'timetable' ? (

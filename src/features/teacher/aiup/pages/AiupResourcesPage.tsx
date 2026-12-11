@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { BookMarked, ArrowRight } from 'lucide-react';
 import { useAppData } from '../../../../context/AppDataContext';
+import { useAppStore } from '../../../../store/appStore';
 
 function setText(mode?: string | null): string {
   if (mode === 'xuean') return '学案学习';
@@ -8,47 +9,36 @@ function setText(mode?: string | null): string {
   return String(mode);
 }
 
+/**
+ * 课程资源：展示当前教师可见的全部课程，点击「查看课程」直接进入该课程的编辑页。
+ * 编辑器由 CourseManagement 内嵌渲染（teacherTab=courses + courseEditingLessonId），
+ * 因此这里同时设置 tab、选中课程与编辑态。
+ */
 export function AiupResourcesPage() {
-  const { lessons, onViewCourse, addToast } = useAppData();
-  const [tab, setTab] = useState('AIGC');
+  const { lessons, onViewCourse, setTeacherTab, addToast } = useAppData();
+  const setCourseEditingLessonId = useAppStore((s) => s.setCourseEditingLessonId);
 
-  const cats = [
-    { key: 'AIGC', value: lessons.length },
-    { key: '提示词', value: 0 },
-    { key: '本校自建', value: 0 },
-    { key: '项目案例', value: 0 },
-  ];
+  const openCourseEditor = (lessonId: string) => {
+    onViewCourse(lessonId);
+    setCourseEditingLessonId(lessonId);
+    setTeacherTab('courses');
+  };
 
   return (
     <div className="aiup-page">
       <div className="aiup-page-stack">
         <div className="aiup-page-title-row">
           <h1 className="aiup-page-title">课程资源</h1>
-        </div>
-
-        <div className="aiup-statgrid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-          {cats.map((c) => (
-            <div
-              key={c.key}
-              className="aiup-statcard"
-              style={{
-                cursor: 'pointer',
-                borderColor: tab === c.key ? '#bcd4ff' : undefined,
-                boxShadow: tab === c.key ? '0 0 0 3px rgba(22,100,255,0.08)' : undefined,
-              }}
-              onClick={() => setTab(c.key)}
-            >
-              <span className="aiup-statcard-label">{c.key}</span>
-              <span className="aiup-statcard-num">{c.value}</span>
-            </div>
-          ))}
+          <span className="aiup-sync-note" style={{ textAlign: 'right' }}>
+            共 {lessons.length} 门课程
+          </span>
         </div>
 
         <div className="aiup-card" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 20 }}>
-          {(tab === 'AIGC' ? lessons : []).length === 0 ? (
+          {lessons.length === 0 ? (
             <div className="aiup-empty">
               <BookMarked size={40} />
-              <span className="aiup-empty-text">该分类暂无课程资源</span>
+              <span className="aiup-empty-text">还没有课程，去「开课备课」或「课程管理」添加</span>
             </div>
           ) : (
             lessons.map((lesson) => (
@@ -93,7 +83,8 @@ export function AiupResourcesPage() {
                       {setText(lesson.delivery_mode)}课程
                     </div>
                     <div className="aiup-ccard-class" style={{ marginTop: 2 }}>
-                      8 课时 · {setText(lesson.delivery_mode)}
+                      {lesson.enrollment_count ? `${lesson.enrollment_count} 名学生参与` : '暂无学生参与'} ·{' '}
+                      {setText(lesson.delivery_mode)}
                     </div>
                   </div>
                 </div>
@@ -101,7 +92,7 @@ export function AiupResourcesPage() {
                   type="button"
                   className="aiup-btn aiup-btn-secondary"
                   style={{ flexShrink: 0 }}
-                  onClick={() => onViewCourse(lesson.id)}
+                  onClick={() => openCourseEditor(lesson.id)}
                 >
                   查看课程
                   <ArrowRight size={14} />
