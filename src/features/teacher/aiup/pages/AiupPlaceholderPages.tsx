@@ -243,6 +243,53 @@ export function AiupLabPage() {
 
 /* ── 岗位分析 ───────────────────────────────────────────────────────────── */
 
+/** 示例招聘 JD：点击即可填入文本框，方便快速验证岗位差距分析。 */
+const SAMPLE_JDS = [
+  {
+    name: 'AI 应用开发工程师',
+    text: `【招聘岗位】AI 应用开发工程师
+【岗位职责】
+1. 负责基于大模型（LLM）的智能应用开发与落地，包括智能问答、内容生成等场景；
+2. 使用 Python 进行后端服务开发，基于 PyTorch 进行模型微调与推理优化；
+3. 结合 Prompt 提示词工程与 AIGC 工具，设计文生图、内容创作类功能；
+4. 使用 Docker 完成服务容器化部署，在 Linux 环境下进行运维。
+【任职要求】
+1. 计算机相关专业，熟悉 Python、JavaScript/TypeScript；
+2. 了解机器学习、深度学习、NLP 自然语言处理，有大模型应用经验优先；
+3. 熟悉 MySQL、Redis 数据库，具备数据分析能力；
+4. 具备良好的团队协作与需求分析能力，英语 CET-4 以上。`,
+  },
+  {
+    name: 'Java 后端开发工程师',
+    text: `【招聘岗位】Java 后端开发工程师
+【岗位职责】
+1. 负责公司业务系统的 Java 后端开发与维护；
+2. 基于 Spring Boot / Spring Cloud 构建微服务，参与需求分析与设计；
+3. 负责 MySQL 数据库设计与 SQL 优化，使用 Redis 做缓存。
+【任职要求】
+1. 扎实的 Java 基础，熟悉 JVM、并发编程；
+2. 熟悉 Spring Boot、Spring Cloud 微服务架构；
+3. 熟悉 Docker、Linux 部署，了解 Kubernetes 者优先；
+4. 掌握软件测试与单元测试，具备项目管理意识；
+5. 英语 CET-4 及以上，能阅读英文文档。`,
+  },
+  {
+    name: '前端开发工程师',
+    text: `【招聘岗位】前端开发工程师
+【岗位职责】
+1. 负责 Web 前端开发，使用 React、TypeScript 构建中后台与移动端页面；
+2. 基于 HTML、CSS、JavaScript 实现交互效果，配合 UI/UX 设计师完成原型落地；
+3. 使用 Figma 进行界面还原，参与用户体验优化；
+4. 编写单元测试，保障前端质量。
+【任职要求】
+1. 熟练 React、Vue 等前端框架，熟悉 Node.js 工程化；
+2. 掌握 HTML、CSS、JavaScript、TypeScript；
+3. 了解 UI 设计、交互设计与 Figma 工具；
+4. 有小程序、移动端开发经验优先；
+5. 具备良好的团队协作与英语读写能力。`,
+  },
+];
+
 export function AiupJobPage() {
   const { lessons, addToast } = useAppData();
   const [jdText, setJdText] = useState('');
@@ -297,8 +344,26 @@ export function AiupJobPage() {
 
         <div className="aiup-card aiup-card-pad">
           <h3 className="aiup-section-title">外部岗位分析</h3>
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 16px' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 10px' }}>
             粘贴外部招聘 JD 文本，或用下方「添加 JD 截图」（外部站禁复制时用截图）。分析基于本地技能词典与平台现有课程，无需联网。
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>示例 JD（点击填入）：</span>
+            {SAMPLE_JDS.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                className="aiup-btn aiup-btn-secondary"
+                style={{ fontSize: 12, padding: '5px 10px' }}
+                onClick={() => {
+                  setJdText(s.text);
+                  setJdImageName('');
+                  addToast('已填入示例 JD', `已填入「${s.name}」，点击「分析岗位差距」查看匹配结果。`, 'success');
+                }}
+              >
+                {s.name}
+              </button>
+            ))}
           </div>
           <textarea
             className="aiup-textarea"
