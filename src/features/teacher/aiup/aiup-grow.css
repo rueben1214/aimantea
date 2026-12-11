@@ -1498,3 +1498,12 @@
   z-index: 80;
 }
 
+/* 分析按钮加载态旋转图标 */
+@keyframes aiup-spin {
+  to { transform: rotate(360deg); }
+}
+
+.aiup-spin {
+  animation: aiup-spin 0.9s linear infinite;
+}
+
