@@ -198,7 +198,7 @@
   pointer-events: none;
 }
 
-/* ── 3. 窄图标导航 ───────────────────────────────────────────────────────── */
+/* ── 3. 窄图标导航（收缩态） ─────────────────────────────────────────────── */
 
 .aiup-icon-nav {
   width: var(--aiup-nav-width);
@@ -279,24 +279,7 @@
   background: var(--aiup-blue);
 }
 
-.aiup-nav-avatar {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #60a5fa, #2563eb);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  font-size: 14px;
-  margin-top: 8px;
-  cursor: pointer;
-  border: 2px solid #ffffff;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
-}
-
-/* 导航工具提示 */
+/* 导航工具提示（仅收缩态使用） */
 .aiup-nav-item .aiup-tip {
   position: absolute;
   left: 52px;
@@ -317,6 +300,23 @@
 
 .aiup-nav-item:hover .aiup-tip {
   opacity: 1;
+}
+
+.aiup-nav-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #60a5fa, #2563eb);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  margin-top: 8px;
+  cursor: pointer;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
 }
 
 /* ── 3.1 侧栏展开态（对齐 AI-UP 原站：logo + 分组 + 图标文字 + 收起按钮） ── */
@@ -448,6 +448,8 @@
 .aiup-icon-nav.is-expanded .aiup-nav-item {
   width: 100%;
   height: 42px;
+  min-height: 42px;
+  flex-direction: row;
   justify-content: flex-start;
   gap: 11px;
   padding: 0 12px;
@@ -455,6 +457,15 @@
   font-size: 13.5px;
   font-weight: 600;
   color: #4b5565;
+}
+
+/* 收缩态：回到 44px 图标方阵 */
+.aiup-icon-nav:not(.is-expanded) .aiup-nav-item {
+  width: 44px;
+  min-height: 44px;
+  flex-direction: row;
+  gap: 0;
+  padding: 0;
 }
 
 .aiup-icon-nav.is-expanded .aiup-nav-item.is-active {
@@ -1570,8 +1581,8 @@
 /* 侧栏「更多」二级菜单 */
 .aiup-more-pop {
   position: absolute;
-  left: 58px;
-  bottom: 12px;
+  left: calc(100% + 10px);
+  bottom: 0;
   background: #ffffff;
   border: 1px solid var(--border-theme);
   border-radius: 10px;
@@ -1955,8 +1966,8 @@
 /* 用户弹层 */
 .aiup-user-pop {
   position: absolute;
-  left: 58px;
-  bottom: 12px;
+  left: calc(100% + 10px);
+  bottom: 0;
   background: #ffffff;
   border: 1px solid var(--border-theme);
   border-radius: 10px;
@@ -1964,5 +1975,14 @@
   padding: 6px;
   min-width: 168px;
   z-index: 80;
+}
+
+/* 分析按钮加载态旋转图标 */
+@keyframes aiup-spin {
+  to { transform: rotate(360deg); }
+}
+
+.aiup-spin {
+  animation: aiup-spin 0.9s linear infinite;
 }
 

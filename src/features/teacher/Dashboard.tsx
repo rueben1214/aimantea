@@ -7,10 +7,10 @@ import { AiupAssistantFab } from './aiup/AiupAssistantFab';
 
 /**
  * 教师端「教学工作台」首页（AI-UP 风格完整版）。
- * 数据来自 AppDataContext；缺失能力（开课向导等）点击弹提示。
+ * 数据来自 AppDataContext；「开设课程」直接打开平台内置课程创建向导。
  */
 export function Dashboard() {
-  const { approvals, setTeacherTab, addToast } = useAppData();
+  const { approvals, setTeacherTab, setIsCourseWizardOpen } = useAppData();
   const pending = approvals.length;
 
   return (
@@ -21,7 +21,7 @@ export function Dashboard() {
           <button
             type="button"
             className="aiup-btn aiup-btn-secondary"
-            onClick={() => addToast('开设课程', '开课向导尚未接入，请从「更多 / 系统 → 课程管理」新建课程。', 'info')}
+            onClick={() => setIsCourseWizardOpen(true)}
           >
             <Plus size={15} />
             开设课程
