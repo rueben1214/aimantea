@@ -200,14 +200,15 @@ export async function ensureAttendanceLoaded(
   await Promise.all(
     missingIds.map(async (schId) => {
       try {
+        // 传入 fn 时可能是为了同步 React state；但导出必须用本次拿到的最新数据，
+        // 不能依赖调用方尚未刷新的闭包 map，因此始终从 API 拉取并写回 resultMap。
+        const res = await fetch(`/api/schedules/${schId}/attendance`);
+        if (res.ok) {
+          const data = await res.json();
+          resultMap[schId] = data;
+        }
         if (fetchAttendanceFn) {
           await fetchAttendanceFn(schId);
-        } else {
-          const res = await fetch(`/api/schedules/${schId}/attendance`);
-          if (res.ok) {
-            const data = await res.json();
-            resultMap[schId] = data;
-          }
         }
       } catch (err) {
         console.warn(`Failed to fetch attendance for schedule ${schId}:`, err);

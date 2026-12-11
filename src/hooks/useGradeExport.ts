@@ -139,19 +139,39 @@ export function useGradeExport(options: UseGradeExportOptions) {
   const handleExportAllClassesCombined = useCallback(async () => {
     setIsExportingAllCombined(true);
     try {
-      await exportAllClassesCombinedCSV({
+      // 实时拉取最新名册与学情：state map 仅在展开班级时填充，直接导出会拿到空数据。
+      const studentsMap: Record<string, any[]> = {};
+      const dashboardMap: Record<string, any> = {};
+      await Promise.all(
+        classes.map(async (cls: any) => {
+          const [sRes, dRes] = await Promise.all([
+            fetch(`/api/classes/${cls.id}/students`),
+            fetch(`/api/classes/${cls.id}/dashboard`),
+          ]);
+          if (sRes.ok) studentsMap[cls.id] = await sRes.json();
+          if (dRes.ok) dashboardMap[cls.id] = await dRes.json();
+        }),
+      );
+      const hasStudents = Object.values(studentsMap).some((list) => Array.isArray(list) && list.length > 0);
+      if (!hasStudents) {
+        addToast('一键导出所有成绩', '当前班级没有学生，无可导出的成绩数据。', 'info');
+        return;
+      }
+      exportAllClassesCombinedCSV({
         classes,
-        classStudentsMap,
-        classDashboardMap,
+        classStudentsMap: studentsMap,
+        classDashboardMap: dashboardMap,
         lang,
       });
+      addToast('一键导出所有成绩', `已导出 ${classes.length} 个班级的成绩汇总表。`, 'success');
     } catch (e) {
       console.error('Export all classes error:', e);
+      addToast('一键导出所有成绩', '导出失败，请稍后重试。', 'warning');
     } finally {
       setIsExportingAllCombined(false);
       setExportDropdownOpen(false);
     }
-  }, [classes, classStudentsMap, classDashboardMap, lang]);
+  }, [classes, lang, addToast]);
 
   const get30DayAverageWarning = useCallback(
     (studentId: string, classId: string) => {

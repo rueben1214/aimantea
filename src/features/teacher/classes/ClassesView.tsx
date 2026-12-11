@@ -153,28 +153,64 @@ export interface ClassesViewProps {
 
 export function ClassesView() {
   // C1-R3: 全部数据经 AppDataContext 取用；保留 ClassesViewProps 作为依赖契约类型
-  const props = useAppData() as unknown as ClassesViewProps;
+  const appData = useAppData();
+  const props = appData as unknown as ClassesViewProps;
+  const { addToast } = appData;
   const academicYearCtx = useOptionalAcademicYear();
   const currentAcademicYear = academicYearCtx?.currentAcademicYear || getCurrentAcademicYear();
   const academicYearValue = academicYearCtx?.academicYear ?? 'all';
   const [isExportingAttendance, setIsExportingAttendance] = useState(false);
 
+  /**
+   * 导出前实时拉取最新数据：state 里的 map 只有展开班级时才填充，直接点导出会
+   * 拿到空数据（表现为"点了没反应"）。这里绕过闭包旧值，直接从 API 取回。
+   */
+  const fetchLatestExportData = async () => {
+    const studentsMap: Record<string, StudentType[]> = {};
+    const schedulesMap: Record<string, ScheduleType[]> = {};
+    const dashboardMap: Record<string, any> = {};
+    const ayParam =
+      academicYearValue && academicYearValue !== 'all'
+        ? `?academicYear=${encodeURIComponent(academicYearValue)}`
+        : '';
+    await Promise.all(
+      props.classes.map(async (cls) => {
+        const [sRes, schRes, dRes] = await Promise.all([
+          fetch(`/api/classes/${cls.id}/students`),
+          fetch(`/api/classes/${cls.id}/schedules${ayParam}`),
+          fetch(`/api/classes/${cls.id}/dashboard`),
+        ]);
+        if (sRes.ok) studentsMap[cls.id] = await sRes.json();
+        if (schRes.ok) schedulesMap[cls.id] = await schRes.json();
+        if (dRes.ok) dashboardMap[cls.id] = await dRes.json();
+      }),
+    );
+    return { studentsMap, schedulesMap, dashboardMap };
+  };
+
   const handleExportCurrentClassAttendance = async () => {
     if (!props.expandedClassId) return;
     const currentClass = props.classes.find((c) => c.id === props.expandedClassId);
     if (!currentClass) return;
-    const schedules = props.classSchedulesMap[currentClass.id] || [];
-    const students = props.classStudentsMap[currentClass.id] || [];
     setIsExportingAttendance(true);
     try {
+      const { studentsMap, schedulesMap } = await fetchLatestExportData();
+      const schedules = schedulesMap[currentClass.id] || [];
+      const students = studentsMap[currentClass.id] || [];
+      if (schedules.length === 0) {
+        addToast('导出考勤报表', `班级「${currentClass.name}」暂无排课记录，无可导出的考勤数据。`, 'info');
+        return;
+      }
       await exportClassAllSchedulesAttendanceCSV({
         classInfo: currentClass,
         schedules,
         students,
-        scheduleAttendanceMap: props.scheduleAttendanceMap,
+        scheduleAttendanceMap: {},
         lang: props.lang,
-        fetchScheduleAttendance: props.fetchScheduleAttendance,
       });
+      addToast('导出考勤报表', `已导出「${currentClass.name}」的考勤报表（${schedules.length} 次排课）。`, 'success');
+    } catch {
+      addToast('导出考勤报表', '导出失败，请稍后重试。', 'warning');
     } finally {
       setIsExportingAttendance(false);
     }
@@ -183,14 +219,22 @@ export function ClassesView() {
   const handleExportAllAttendanceCombined = async () => {
     setIsExportingAttendance(true);
     try {
+      const { studentsMap, schedulesMap } = await fetchLatestExportData();
+      const scheduleCount = Object.values(schedulesMap).reduce((n, list) => n + list.length, 0);
+      if (scheduleCount === 0) {
+        addToast('导出考勤报表', '当前没有排课记录，无可导出的考勤数据。', 'info');
+        return;
+      }
       await exportAllClassesAttendanceCSV({
         classes: props.classes,
-        classSchedulesMap: props.classSchedulesMap,
-        classStudentsMap: props.classStudentsMap,
-        scheduleAttendanceMap: props.scheduleAttendanceMap,
+        classSchedulesMap: schedulesMap,
+        classStudentsMap: studentsMap,
+        scheduleAttendanceMap: {},
         lang: props.lang,
-        fetchScheduleAttendance: props.fetchScheduleAttendance,
       });
+      addToast('导出考勤报表', `已导出全部班级的考勤报表（共 ${scheduleCount} 次排课）。`, 'success');
+    } catch {
+      addToast('导出考勤报表', '导出失败，请稍后重试。', 'warning');
     } finally {
       setIsExportingAttendance(false);
     }
