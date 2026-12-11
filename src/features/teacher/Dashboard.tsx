@@ -40,7 +40,7 @@ export function Dashboard() {
             <p className="aiup-promo-sub">
               {pending > 0 ? `${pending} 份作品待复核，查看学生的思考与过程。` : '暂无待复核作品，继续保持高效教学节奏。'}
             </p>
-            <button type="button" className="aiup-btn aiup-btn-primary" onClick={() => setTeacherTab('review')}>
+            <button type="button" className="aiup-btn aiup-btn-primary" onClick={() => setTeacherTab('assessments')}>
               开始复核
               <ArrowRight size={15} />
             </button>

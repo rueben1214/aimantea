@@ -39,9 +39,9 @@ export function AiupTeachingOverview() {
         className="aiup-task-strip"
         role="button"
         tabIndex={0}
-        onClick={() => setTeacherTab('assign')}
+        onClick={() => setTeacherTab('assessments')}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') setTeacherTab('assign');
+          if (e.key === 'Enter') setTeacherTab('assessments');
         }}
       >
         <span className="aiup-task-strip-icon">
