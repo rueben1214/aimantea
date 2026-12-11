@@ -10,11 +10,15 @@
 
 | 角色 | 地址 | 权限 |
 | --- | --- | --- |
-| `origin` | `https://github.com/xfdcns/aiiama-saas.git` | 读写，**所有二开提交都推这里** |
+| `origin` | `https://github.com/rueben1214/aimantea.git` | 读写，**教师端二开全部提交推这里** |
+| `company` | `https://github.com/xfdcns/aiiama-saas.git` | **不推送**，仅作历史参考 |
 | `upstream` | `https://gitee.com/aymwoo/openlearn-next.git` | **只读**，仅用于吸收上游更新 |
 
-- `aiiama-saas` 是从 gitee 克隆出来的私有仓库，两边历史同源。
+- `aimantea` 是从 `openlearn-next` v0.8.1 提取的**独立快照仓库**，历史从基线提交重新起算。
+- 原有 1963 条上游历史保留在本地标签 `legacy-main` 上，不再推送。
 - **二开代码永远不能反向推到 gitee**（那是公开仓库）。
+- **本机推送依赖本地代理**：仓库级已配置 `http.proxy = http://127.0.0.1:7897`。
+  代理未开启时 `git push` 会报 `Connection was reset`；端口变化时同步修改该配置。
 
 ---
 
