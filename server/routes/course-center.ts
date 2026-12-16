@@ -1,0 +1,701 @@
+/**
+ * 课程中心路由（097 迁移）
+ *
+ * 教师端：视频课程 / 课时 / 实验手册 / 项目案例与分步内容的 CRUD，媒体上传。
+ * 学生端：已发布内容浏览、视频流（Range）、课时与案例学习进度。
+ *
+ * 媒体文件本体复用 file_assets / file_blobs，本模块只保存 asset_id 引用。
+ */
+import path from 'node:path';
+import fs from 'node:fs';
+import express from 'express';
+import type { Request, Response } from 'express';
+import { kernelContainer } from '../../packages/core/kernel/index.js';
+import { requireAuth } from '../middleware/auth.js';
+import type { ServerContext } from '../context.js';
+import { sendSafeError } from '../utils/error-handler.js';
+import { getFileStorageService } from '../services/file-storage/index.js';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function db(): any {
+  return kernelContainer.db;
+}
+
+function uid(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function sessionUserId(req: Request): string {
+  const s = (req as unknown as { session?: { userId?: string; studentId?: string } }).session;
+  return s?.userId || s?.studentId || '';
+}
+
+function parseJsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function mapLesson(row: Record<string, unknown>) {
+  return {
+    ...row,
+    knowledgePoints: parseJsonArray(row.knowledge_points),
+  };
+}
+
+function mapCaseStep(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    caseId: row.case_id,
+    stepNo: row.step_no,
+    title: row.title,
+    requirement: row.requirement_json ? JSON.parse(String(row.requirement_json)) : null,
+    blocks: parseJsonArray(row.blocks_json),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+const TEACHER_ROLES: string[] = ['teacher', 'administrator'];
+
+export function registerCourseCenterRoutes(ctx: ServerContext): void {
+  const { app } = ctx;
+
+  // ────────────────────────────────────────────────────────────
+  // 媒体上传（原始二进制，避免 base64 膨胀；单文件上限 1GB）
+  // 前端以 POST body 直接发送 File，文件名走 query / x-file-name。
+  // ────────────────────────────────────────────────────────────
+  const rawMediaParser = express.raw({
+    // 视频/音频/PDF/图片/压缩包，以及 PPT/Word/Excel 等 Office 文档；
+    // 不能只列常见类型，否则浏览器上报的 Office MIME 不会被解析，body 为空。
+    type: (req) => {
+      const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (!ct) return true; // 部分系统对 .ppt 上报空 Content-Type，按二进制处理
+      if (ct === 'application/json') return false;
+      return (
+        ct.startsWith('video/') ||
+        ct.startsWith('audio/') ||
+        ct.startsWith('image/') ||
+        ct === 'application/pdf' ||
+        ct === 'application/octet-stream' ||
+        ct === 'application/zip' ||
+        ct.startsWith('application/vnd.ms-') ||
+        ct.startsWith('application/vnd.openxmlformats-officedocument.') ||
+        ct.startsWith('application/vnd.oasis.opendocument.')
+      );
+    },
+    limit: '1024mb',
+  });
+
+  app.post(
+    '/api/course-center/upload',
+    requireAuth(...TEACHER_ROLES),
+    rawMediaParser,
+    async (req: Request, res: Response) => {
+      try {
+        const buffer = req.body as Buffer;
+        if (!buffer || buffer.length === 0) {
+          return res.status(400).json({ error: '上传内容为空' });
+        }
+        const rawName =
+          (req.query.filename as string) ||
+          (req.headers['x-file-name'] ? decodeURIComponent(String(req.headers['x-file-name'])) : '') ||
+          'upload.bin';
+        const filename = path.basename(rawName).slice(0, 180);
+        const ext = path.extname(filename).toLowerCase();
+        const mimeByExt: Record<string, string> = {
+          '.mp4': 'video/mp4',
+          '.webm': 'video/webm',
+          '.mov': 'video/quicktime',
+          '.m4v': 'video/mp4',
+          '.pdf': 'application/pdf',
+          '.ppt': 'application/vnd.ms-powerpoint',
+          '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.webp': 'image/webp',
+          '.gif': 'image/gif',
+        };
+        const mime =
+          (req.headers['content-type'] && String(req.headers['content-type']).split(';')[0]) ||
+          mimeByExt[ext] ||
+          'application/octet-stream';
+
+        const stored = await getFileStorageService().store({
+          buffer,
+          originalName: filename,
+          mime,
+          context: {
+            purpose: 'course-media',
+            accessScope: 'authenticated',
+            authorId: sessionUserId(req) || undefined,
+          },
+        });
+
+        let durationSec: number | null = null;
+        if (req.query.durationSec) {
+          const d = Number(req.query.durationSec);
+          if (Number.isFinite(d) && d > 0) durationSec = Math.round(d);
+        }
+
+        res.json({
+          success: true,
+          assetId: stored.assetId,
+          fileUrl: `/api/course-center/media/${stored.assetId}`,
+          fileName: filename,
+          mime,
+          sizeBytes: buffer.length,
+          durationSec,
+        });
+      } catch (e) {
+        sendSafeError(res, e);
+      }
+    },
+  );
+
+  // ────────────────────────────────────────────────────────────
+  // 媒体读取：登录可见 + HTTP Range（视频拖动进度）
+  // ────────────────────────────────────────────────────────────
+  app.get('/api/course-center/media/:assetId', requireAuth(), async (req: Request, res: Response) => {
+    try {
+      const assetId = String(req.params.assetId);
+      const storage = getFileStorageService();
+      const asset = storage.getAsset(assetId) as
+        | {
+            id: string;
+            storageKey: string;
+            originalName: string;
+            mime?: string;
+            sizeBytes: number;
+            accessScope?: string;
+          }
+        | undefined;
+      if (!asset) {
+        return res.status(404).json({ error: '文件不存在' });
+      }
+
+      let filePath: string | undefined;
+      try {
+        filePath = (storage as unknown as { localBackend?: { resolveLocalPath(k: string): string } })
+          .localBackend?.resolveLocalPath(asset.storageKey);
+      } catch {
+        filePath = undefined;
+      }
+      if (!filePath || !fs.existsSync(filePath)) {
+        // 非本地后端或文件缺失时回退到统一文件流（不支持 Range，但可下载）
+        return res.redirect(302, `/api/files/${assetId}`);
+      }
+
+      const stat = fs.statSync(filePath);
+      const fileSize = stat.size;
+      const range = req.headers.range;
+      const contentType = asset.mime || 'application/octet-stream';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+
+      if (range) {
+        const match = /bytes=(\d*)-(\d*)/.exec(range);
+        let start = match && match[1] ? parseInt(match[1], 10) : 0;
+        let end = match && match[2] ? parseInt(match[2], 10) : fileSize - 1;
+        if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= fileSize) {
+          res.status(416).setHeader('Content-Range', `bytes */${fileSize}`).end();
+          return;
+        }
+        end = Math.min(end, fileSize - 1);
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${fileSize}`);
+        res.setHeader('Content-Length', String(end - start + 1));
+        fs.createReadStream(filePath, { start, end }).pipe(res);
+      } else {
+        res.setHeader('Content-Length', String(fileSize));
+        fs.createReadStream(filePath).pipe(res);
+      }
+    } catch (e) {
+      sendSafeError(res, e);
+    }
+  });
+
+  // ════════════════════════════════════════════════════════════
+  // 教师端：视频课程
+  // ════════════════════════════════════════════════════════════
+  app.get('/api/course-center/teacher/courses', requireAuth(...TEACHER_ROLES), (_req, res) => {
+    const rows = db()
+      .prepare(
+        `SELECT c.*,
+                (SELECT COUNT(*) FROM library_lessons l WHERE l.course_id = c.id) AS lesson_count,
+                (SELECT COUNT(*) FROM library_manuals m WHERE m.course_id = c.id) AS manual_count
+         FROM library_courses c ORDER BY c.sort_order ASC, c.created_at DESC`,
+      )
+      .all();
+    res.json({ courses: rows });
+  });
+
+  app.post('/api/course-center/teacher/courses', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { title, subtitle, category, summary, coverAssetId, status } = req.body || {};
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ error: '课程标题必填' });
+    }
+    const id = uid('lc');
+    const ts = nowIso();
+    db()
+      .prepare(
+        `INSERT INTO library_courses
+           (id,title,subtitle,category,summary,cover_asset_id,status,creator_id,sort_order,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,0,?,?)`,
+      )
+      .run(
+        id,
+        String(title).trim(),
+        subtitle || null,
+        category || '本校自建',
+        summary || null,
+        coverAssetId || null,
+        status === 'published' ? 'published' : 'draft',
+        sessionUserId(req) || null,
+        ts,
+        ts,
+      );
+    res.json({ success: true, id });
+  });
+
+  app.put('/api/course-center/teacher/courses/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { id } = req.params;
+    const exists = db().prepare('SELECT id FROM library_courses WHERE id=?').get(id);
+    if (!exists) return res.status(404).json({ error: '课程不存在' });
+    const fields = ['title', 'subtitle', 'category', 'summary', 'cover_asset_id', 'status'];
+    const allowed: Record<string, unknown> = {
+      title: req.body?.title,
+      subtitle: req.body?.subtitle ?? null,
+      category: req.body?.category,
+      summary: req.body?.summary ?? null,
+      cover_asset_id: req.body?.coverAssetId ?? null,
+      status: req.body?.status,
+    };
+    const sets: string[] = [];
+    const vals: any[] = [];
+    for (const f of fields) {
+      if (allowed[f] !== undefined) {
+        sets.push(`${f}=?`);
+        vals.push(allowed[f]);
+      }
+    }
+    if (!sets.length) return res.json({ success: true });
+    sets.push('updated_at=?');
+    vals.push(nowIso(), id);
+    db().prepare(`UPDATE library_courses SET ${sets.join(',')} WHERE id=?`).run(...vals);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/course-center/teacher/courses/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    db().prepare('DELETE FROM library_courses WHERE id=?').run(req.params.id);
+    res.json({ success: true });
+  });
+
+  app.get('/api/course-center/teacher/courses/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const course = db().prepare('SELECT * FROM library_courses WHERE id=?').get(req.params.id);
+    if (!course) return res.status(404).json({ error: '课程不存在' });
+    const lessons = db()
+      .prepare('SELECT * FROM library_lessons WHERE course_id=? ORDER BY sort_order, rowid')
+      .all(req.params.id)
+      .map((r: any) => mapLesson(r));
+    const manuals = db()
+      .prepare('SELECT * FROM library_manuals WHERE course_id=? ORDER BY sort_order, rowid')
+      .all(req.params.id);
+    res.json({ course, lessons, manuals });
+  });
+
+  // 课时新增 / 更新 / 删除
+  app.post('/api/course-center/teacher/courses/:id/lessons', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { id } = req.params;
+    const course = db().prepare('SELECT id FROM library_courses WHERE id=?').get(id);
+    if (!course) return res.status(404).json({ error: '课程不存在' });
+    const b = req.body || {};
+    if (!b.title || !String(b.title).trim()) return res.status(400).json({ error: '课时标题必填' });
+    const lid = uid('ll');
+    const ts = nowIso();
+    const maxOrder = (db()
+      .prepare('SELECT COALESCE(MAX(sort_order),0) AS m FROM library_lessons WHERE course_id=?')
+      .get(id) as { m: number }).m;
+    db()
+      .prepare(
+        `INSERT INTO library_lessons
+          (id,course_id,chapter_no,lesson_no,title,sort_order,video_asset_id,duration_sec,
+           pdf_asset_id,ppt_asset_id,knowledge_points,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        lid,
+        id,
+        Number(b.chapterNo) || 1,
+        b.lessonNo || '',
+        String(b.title).trim(),
+        b.sortOrder ?? maxOrder + 1,
+        b.videoAssetId || null,
+        b.durationSec ? Number(b.durationSec) : null,
+        b.pdfAssetId || null,
+        b.pptAssetId || null,
+        JSON.stringify(parseJsonArray(b.knowledgePoints)),
+        ts,
+        ts,
+      );
+    res.json({ success: true, id: lid });
+  });
+
+  app.put('/api/course-center/teacher/lessons/:lid', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { lid } = req.params;
+    const exists = db().prepare('SELECT id FROM library_lessons WHERE id=?').get(lid);
+    if (!exists) return res.status(404).json({ error: '课时不存在' });
+    const b = req.body || {};
+    const map: Record<string, string> = {
+      chapterNo: 'chapter_no',
+      lessonNo: 'lesson_no',
+      title: 'title',
+      sortOrder: 'sort_order',
+      videoAssetId: 'video_asset_id',
+      durationSec: 'duration_sec',
+      pdfAssetId: 'pdf_asset_id',
+      pptAssetId: 'ppt_asset_id',
+    };
+    const sets: string[] = [];
+    const vals: any[] = [];
+    for (const [jk, col] of Object.entries(map)) {
+      if (b[jk] !== undefined) {
+        sets.push(`${col}=?`);
+        vals.push(b[jk] === '' ? null : b[jk]);
+      }
+    }
+    if (b.knowledgePoints !== undefined) {
+      sets.push('knowledge_points=?');
+      vals.push(JSON.stringify(parseJsonArray(b.knowledgePoints)));
+    }
+    if (!sets.length) return res.json({ success: true });
+    sets.push('updated_at=?');
+    vals.push(nowIso(), lid);
+    db().prepare(`UPDATE library_lessons SET ${sets.join(',')} WHERE id=?`).run(...vals);
+    res.json({ success: true });
+  });
+
+  app.delete('/api/course-center/teacher/lessons/:lid', requireAuth(...TEACHER_ROLES), (req, res) => {
+    db().prepare('DELETE FROM library_lessons WHERE id=?').run(req.params.lid);
+    res.json({ success: true });
+  });
+
+  // 实验手册
+  app.post('/api/course-center/teacher/courses/:id/manuals', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { id } = req.params;
+    const { title, fileAssetId } = req.body || {};
+    if (!title || !fileAssetId) return res.status(400).json({ error: '手册标题和文件必填' });
+    const mid = uid('lm');
+    const maxOrder = (db()
+      .prepare('SELECT COALESCE(MAX(sort_order),0) AS m FROM library_manuals WHERE course_id=?')
+      .get(id) as { m: number }).m;
+    db()
+      .prepare(
+        `INSERT INTO library_manuals (id,course_id,title,file_asset_id,sort_order,created_at)
+         VALUES (?,?,?,?,?,?)`,
+      )
+      .run(mid, id, String(title).trim(), fileAssetId, maxOrder + 1, nowIso());
+    res.json({ success: true, id: mid });
+  });
+
+  app.delete('/api/course-center/teacher/manuals/:mid', requireAuth(...TEACHER_ROLES), (req, res) => {
+    db().prepare('DELETE FROM library_manuals WHERE id=?').run(req.params.mid);
+    res.json({ success: true });
+  });
+
+  // ════════════════════════════════════════════════════════════
+  // 教师端：项目案例
+  // ════════════════════════════════════════════════════════════
+  app.get('/api/course-center/teacher/cases', requireAuth(...TEACHER_ROLES), (_req, res) => {
+    const rows = db()
+      .prepare(
+        `SELECT c.*, (SELECT COUNT(*) FROM case_steps s WHERE s.case_id=c.id) AS step_count
+         FROM teaching_cases c ORDER BY c.sort_order ASC, c.created_at DESC`,
+      )
+      .all();
+    res.json({ cases: rows });
+  });
+
+  app.post('/api/course-center/teacher/cases', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { title, category, summary, coverAssetId, tags, status } = req.body || {};
+    if (!title || !String(title).trim()) return res.status(400).json({ error: '案例标题必填' });
+    const id = uid('tc');
+    const ts = nowIso();
+    db()
+      .prepare(
+        `INSERT INTO teaching_cases
+          (id,title,category,summary,cover_asset_id,tags,status,creator_id,sort_order,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,0,?,?)`,
+      )
+      .run(
+        id,
+        String(title).trim(),
+        category || 'AI 视频',
+        summary || null,
+        coverAssetId || null,
+        JSON.stringify(parseJsonArray(tags)),
+        status === 'published' ? 'published' : 'draft',
+        sessionUserId(req) || null,
+        ts,
+        ts,
+      );
+    res.json({ success: true, id });
+  });
+
+  app.get('/api/course-center/teacher/cases/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const row = db().prepare('SELECT * FROM teaching_cases WHERE id=?').get(req.params.id) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return res.status(404).json({ error: '案例不存在' });
+    const steps = db()
+      .prepare('SELECT * FROM case_steps WHERE case_id=? ORDER BY step_no')
+      .all(req.params.id)
+      .map((s: any) => mapCaseStep(s));
+    res.json({
+      case: { ...row, tags: parseJsonArray(row.tags) },
+      steps,
+    });
+  });
+
+  app.put('/api/course-center/teacher/cases/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const { id } = req.params;
+    const exists = db().prepare('SELECT id FROM teaching_cases WHERE id=?').get(id);
+    if (!exists) return res.status(404).json({ error: '案例不存在' });
+    const b = req.body || {};
+    const sets: string[] = [];
+    const vals: any[] = [];
+    const simple: Record<string, unknown> = {
+      title: b.title,
+      category: b.category,
+      summary: b.summary ?? null,
+      cover_asset_id: b.coverAssetId ?? null,
+      status: b.status,
+    };
+    for (const [col, v] of Object.entries(simple)) {
+      if (v !== undefined) {
+        sets.push(`${col}=?`);
+        vals.push(v);
+      }
+    }
+    if (b.tags !== undefined) {
+      sets.push('tags=?');
+      vals.push(JSON.stringify(parseJsonArray(b.tags)));
+    }
+    sets.push('updated_at=?');
+    vals.push(nowIso(), id);
+    db().prepare(`UPDATE teaching_cases SET ${sets.join(',')} WHERE id=?`).run(...vals);
+
+    // 步骤整体保存（按数组顺序重排 step_no）
+    if (Array.isArray(b.steps)) {
+      const tx = db().transaction((steps: Array<Record<string, unknown>>) => {
+        db().prepare('DELETE FROM case_steps WHERE case_id=?').run(id);
+        const ins = db().prepare(
+          `INSERT INTO case_steps (id,case_id,step_no,title,requirement_json,blocks_json,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?)`,
+        );
+        const ts = nowIso();
+        steps.forEach((step, i) => {
+          ins.run(
+            typeof step.id === 'string' && step.id.startsWith('cs_') ? step.id : uid('cs'),
+            id,
+            i + 1,
+            String(step.title || `步骤 ${i + 1}`),
+            step.requirement ? JSON.stringify(step.requirement) : null,
+            JSON.stringify(parseJsonArray(step.blocks)),
+            ts,
+            ts,
+          );
+        });
+      });
+      tx(b.steps);
+    }
+    res.json({ success: true });
+  });
+
+  app.delete('/api/course-center/teacher/cases/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    db().prepare('DELETE FROM teaching_cases WHERE id=?').run(req.params.id);
+    res.json({ success: true });
+  });
+
+  // ════════════════════════════════════════════════════════════
+  // 学生端：浏览已发布内容
+  // ════════════════════════════════════════════════════════════
+  app.get('/api/course-center/courses', requireAuth(), (_req, res) => {
+    const courses = db()
+      .prepare(
+        `SELECT c.id,c.title,c.subtitle,c.category,c.summary,c.cover_asset_id,c.updated_at,
+                (SELECT COUNT(*) FROM library_lessons l WHERE l.course_id=c.id) AS lesson_count
+         FROM library_courses c WHERE c.status='published'
+         ORDER BY c.sort_order ASC, c.updated_at DESC`,
+      )
+      .all();
+    res.json({ courses });
+  });
+
+  app.get('/api/course-center/courses/:id', requireAuth(), (req, res) => {
+    const course = db()
+      .prepare("SELECT * FROM library_courses WHERE id=? AND status='published'")
+      .get(req.params.id);
+    if (!course) return res.status(404).json({ error: '课程不存在或未发布' });
+    const lessons = db()
+      .prepare('SELECT * FROM library_lessons WHERE course_id=? ORDER BY sort_order, rowid')
+      .all(req.params.id)
+      .map((r: any) => mapLesson(r));
+    const manuals = db()
+      .prepare('SELECT id,title,file_asset_id,created_at FROM library_manuals WHERE course_id=? ORDER BY sort_order')
+      .all(req.params.id);
+    res.json({ course, lessons, manuals });
+  });
+
+  app.get('/api/course-center/cases', requireAuth(), (_req, res) => {
+    const cases = db()
+      .prepare(
+        `SELECT c.id,c.title,c.category,c.summary,c.cover_asset_id,c.tags,c.updated_at,
+                (SELECT COUNT(*) FROM case_steps s WHERE s.case_id=c.id) AS step_count
+         FROM teaching_cases c WHERE c.status='published'
+         ORDER BY c.sort_order ASC, c.updated_at DESC`,
+      )
+      .all()
+      .map((r: any) => ({ ...r, tags: parseJsonArray(r.tags) }));
+    res.json({ cases });
+  });
+
+  app.get('/api/course-center/cases/:id', requireAuth(), (req, res) => {
+    const row = db()
+      .prepare("SELECT * FROM teaching_cases WHERE id=? AND status='published'")
+      .get(req.params.id) as Record<string, unknown> | undefined;
+    if (!row) return res.status(404).json({ error: '案例不存在或未发布' });
+    const steps = db()
+      .prepare('SELECT * FROM case_steps WHERE case_id=? ORDER BY step_no')
+      .all(req.params.id)
+      .map((s: any) => mapCaseStep(s));
+    res.json({ case: { ...row, tags: parseJsonArray(row.tags) }, steps });
+  });
+
+  // ── 课时进度 ────────────────────────────────────────────────
+  app.get('/api/course-center/progress/course/:id', requireAuth(), (req, res) => {
+    const studentId = sessionUserId(req);
+    const rows = db()
+      .prepare(
+        `SELECT p.lesson_id, p.position_sec, p.completed, p.completed_at, p.updated_at
+         FROM course_lesson_progress p
+         JOIN library_lessons l ON l.id = p.lesson_id
+         WHERE l.course_id=? AND p.student_id=?`,
+      )
+      .all(req.params.id, studentId);
+    const map: Record<string, unknown> = {};
+    for (const r of rows as Array<Record<string, unknown>>) map[r.lesson_id as string] = r;
+    res.json({ progress: map });
+  });
+
+  app.post('/api/course-center/progress/lesson', requireAuth(), (req, res) => {
+    const studentId = sessionUserId(req);
+    const { lessonId, positionSec, completed } = req.body || {};
+    if (!lessonId) return res.status(400).json({ error: 'lessonId 必填' });
+    const existing = db()
+      .prepare('SELECT id, completed FROM course_lesson_progress WHERE student_id=? AND lesson_id=?')
+      .get(studentId, lessonId) as { id: string; completed: number } | undefined;
+    const ts = nowIso();
+    const isDone = completed ? 1 : existing?.completed || 0;
+    if (existing) {
+      db()
+        .prepare(
+          `UPDATE course_lesson_progress
+             SET position_sec=?, completed=?, completed_at=COALESCE(completed_at, ?), updated_at=?
+           WHERE id=?`,
+        )
+        .run(Number(positionSec) || 0, isDone, isDone ? ts : null, ts, existing.id);
+    } else {
+      db()
+        .prepare(
+          `INSERT INTO course_lesson_progress
+             (id,student_id,lesson_id,position_sec,completed,completed_at,updated_at)
+           VALUES (?,?,?,?,?,?,?)`,
+        )
+        .run(uid('clp'), studentId, lessonId, Number(positionSec) || 0, isDone, isDone ? ts : null, ts);
+    }
+    res.json({ success: true, completed: Boolean(isDone) });
+  });
+
+  // ── 案例进度 ────────────────────────────────────────────────
+  app.get('/api/course-center/cases/:id/progress', requireAuth(), (req, res) => {
+    const studentId = sessionUserId(req);
+    const row = db()
+      .prepare('SELECT * FROM case_progress WHERE student_id=? AND case_id=?')
+      .get(studentId, req.params.id);
+    if (!row) return res.json({ progress: null });
+    const r = row as Record<string, unknown>;
+    res.json({
+      progress: {
+        currentStep: r.current_step,
+        completedSteps: parseJsonArray(r.completed_steps),
+        interactions: parseJsonArray(r.interactions_json),
+        quizScore: r.quiz_score,
+        status: r.status,
+        updatedAt: r.updated_at,
+      },
+    });
+  });
+
+  app.post('/api/course-center/cases/:id/progress', requireAuth(), (req, res) => {
+    const studentId = sessionUserId(req);
+    const caseId = req.params.id;
+    const b = req.body || {};
+    const existing = db()
+      .prepare('SELECT id FROM case_progress WHERE student_id=? AND case_id=?')
+      .get(studentId, caseId) as { id: string } | undefined;
+    const ts = nowIso();
+    const completedSteps = JSON.stringify(parseJsonArray(b.completedSteps));
+    const interactions = JSON.stringify(
+      b.interactions && typeof b.interactions === 'object' ? b.interactions : {},
+    );
+    if (existing) {
+      db()
+        .prepare(
+          `UPDATE case_progress SET current_step=?, completed_steps=?, interactions_json=?,
+             quiz_score=COALESCE(?, quiz_score), status=?, updated_at=? WHERE id=?`,
+        )
+        .run(
+          Number(b.currentStep) || 1,
+          completedSteps,
+          interactions,
+          b.quizScore ?? null,
+          b.status === 'done' ? 'done' : 'in_progress',
+          ts,
+          existing.id,
+        );
+    } else {
+      db()
+        .prepare(
+          `INSERT INTO case_progress
+             (id,student_id,case_id,current_step,completed_steps,interactions_json,quiz_score,status,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?)`,
+        )
+        .run(
+          uid('cp'),
+          studentId,
+          caseId,
+          Number(b.currentStep) || 1,
+          completedSteps,
+          interactions,
+          b.quizScore ?? null,
+          b.status === 'done' ? 'done' : 'in_progress',
+          ts,
+        );
+    }
+    res.json({ success: true });
+  });
+}

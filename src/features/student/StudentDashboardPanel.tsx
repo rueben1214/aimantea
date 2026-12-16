@@ -44,6 +44,8 @@ export interface StudentDashboardPanelProps {
   setSubAssignmentTab: (tab: string) => void;
   /** Issue #122：打开「我的测评」全屏视图（缺省时挂件只显示摘要） */
   onOpenAssessments?: () => void;
+  /** 打开课程中心（视频课程 + 项目案例）全屏视图 */
+  onOpenLearn?: () => void;
   /** 打开系统资源库弹窗（学生端顶部入口已隐藏，改由本页卡片进入）。 */
   onOpenResourceLibrary?: () => void;
   /** Gitee Issue IKW5KV：教师配置的生效策略；缺省表示不限制。 */
@@ -67,6 +69,7 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
     setQuizStudentAnswers,
     setSubAssignmentTab,
     onOpenAssessments,
+    onOpenLearn,
     onOpenResourceLibrary,
     studentUiPolicy = null,
   } = props;
@@ -344,6 +347,32 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
       {/* 0. Issue #109: 正在进行的课堂 → 醒目返回入口（不受组件布局影响） */}
       {activeSession && (
         <StudentActiveClassBanner activeSession={activeSession} lang={lang} onReturn={returnToActiveClass} />
+      )}
+
+      {/* 课程中心入口：教师上传的视频课程与分步项目案例 */}
+      {onOpenLearn && (
+        <button
+          type="button"
+          onClick={onOpenLearn}
+          className="group flex w-full items-center gap-4 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-600 to-blue-500 px-5 py-4 text-left text-white shadow-sm transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
+            <BookOpen size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-bold">
+              {lang === 'zh' ? '课程中心' : 'Learning Center'}
+            </span>
+            <span className="block truncate text-xs text-white/80">
+              {lang === 'zh'
+                ? '视频课程随时学，项目案例按步骤动手做，学习进度自动保存'
+                : 'Video lessons and step-by-step projects, progress saved automatically'}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold transition group-hover:bg-white/25">
+            {lang === 'zh' ? '进入学习 →' : 'Open →'}
+          </span>
+        </button>
       )}
 
       {/* 1. 身份头：左侧欢迎语，右侧「进入课节」+ 首页 tab */}

@@ -16,10 +16,15 @@ const StudentAssignmentView = lazy(() =>
 const StudentAssessmentsView = lazy(() =>
   import('../assessment/student/StudentAssessmentsView').then((m) => ({ default: m.StudentAssessmentsView })),
 );
+const StudentLearnCenter = lazy(() =>
+  import('../course-center/student/StudentLearnCenter').then((m) => ({ default: m.default })),
+);
 
 export function StudentView() {
   /** Issue #122：「我的测评」全屏视图（不改动 studentViewStatus 联合类型，避免波及 6 处调用方） */
   const [assessmentsOpen, setAssessmentsOpen] = useState(false);
+  /** 课程中心（视频课程 + 项目案例）全屏视图 */
+  const [learnOpen, setLearnOpen] = useState(false);
   // C1-R3: 全部数据经 AppDataContext 取用（不再经 AppShell props 透传）
   const {
     students,
@@ -109,7 +114,9 @@ export function StudentView() {
             </div>
           }
         >
-          {assessmentsOpen ? (
+          {learnOpen ? (
+            <StudentLearnCenter onExit={() => setLearnOpen(false)} />
+          ) : assessmentsOpen ? (
             <StudentAssessmentsView
               lang={lang as 'zh' | 'en'}
               onExit={() => setAssessmentsOpen(false)}
@@ -184,6 +191,7 @@ export function StudentView() {
               setQuizStudentAnswers={setQuizStudentAnswers}
               setSubAssignmentTab={(tab: any) => setSubAssignmentTab(tab)}
               onOpenAssessments={() => setAssessmentsOpen(true)}
+              onOpenLearn={() => setLearnOpen(true)}
               onOpenResourceLibrary={() => setIsSystemResourceLibraryOpen?.(true)}
               studentUiPolicy={studentUiPolicy}
             />
