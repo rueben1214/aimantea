@@ -9,24 +9,34 @@ import {
   ClipboardCheck,
   BarChart3,
   Cloud,
+  ShieldCheck,
   LogOut,
   User,
   PanelLeft,
 } from 'lucide-react';
 import { useAppData } from '../../../context/AppDataContext';
+import {
+  resetMenuPermissions,
+  useEnsureMenuPermissions,
+  useMenuPermissions,
+  type MenuKey,
+} from './menuPermissions';
 
 type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
 interface AiupMenuEntry {
-  key: string;
+  key: MenuKey | 'permissions';
   label: string;
   icon: IconType;
   tab: string;
+  /** 仅管理员账号可见（如「权限管理」） */
+  adminOnly?: boolean;
 }
 
 /**
  * 左侧菜单（顺序与项由用户指定，不再分组）：
  * 课程教学 / 课程资源 / 我的班级 / 开课备课 / 实训工具 / 测评中心 / 作业批改 / 学情分析 / 我的积分
+ * 管理员额外可见：权限管理（按教师账号授权可用模块）
  */
 const MENU: AiupMenuEntry[] = [
   { key: 'teach', label: '课程教学', icon: GraduationCap, tab: 'dashboard' },
@@ -38,6 +48,7 @@ const MENU: AiupMenuEntry[] = [
   { key: 'homework', label: '作业批改', icon: ClipboardCheck, tab: 'homework_review' },
   { key: 'analytics', label: '学情分析', icon: BarChart3, tab: 'student_analytics' },
   { key: 'points', label: '我的积分', icon: Cloud, tab: 'points' },
+  { key: 'permissions', label: '权限管理', icon: ShieldCheck, tab: 'permissions_admin', adminOnly: true },
 ];
 
 const NAV_STORAGE_KEY = 'aiup-nav-collapsed';
@@ -46,6 +57,16 @@ export function AiupIconNav() {
   const appData = useAppData();
   const { teacherTab, setTeacherTab, session, mainNavCollapsed, setMainNavCollapsed } = appData;
   const [userOpen, setUserOpen] = useState(false);
+  const perms = useMenuPermissions();
+  // 登录后 / 切换账号后拉取当前账号的菜单授权
+  useEnsureMenuPermissions(session?.userId || session?.username || null);
+
+  // 按授权过滤左侧菜单：管理员看全部；教师只看被勾选的模块
+  const visibleMenu = MENU.filter((entry) => {
+    if (entry.adminOnly) return perms.isAdmin;
+    if (perms.isAdmin) return true;
+    return perms.allowed.includes(entry.key as MenuKey);
+  });
 
   const expanded = !mainNavCollapsed;
 
@@ -108,7 +129,7 @@ export function AiupIconNav() {
 
       <div className="aiup-nav-scroll">
         <div className="aiup-nav-group">
-          {MENU.map((entry) => {
+          {visibleMenu.map((entry) => {
             const Icon = entry.icon;
             const isActive = activeKey === entry.key;
             return (
@@ -166,6 +187,7 @@ export function AiupIconNav() {
               type="button"
               className="aiup-more-item"
               onClick={() => {
+                resetMenuPermissions();
                 setUserOpen(false);
                 handleLogout?.();
               }}

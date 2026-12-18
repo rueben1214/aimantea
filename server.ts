@@ -145,6 +145,10 @@ import { registerClassroomExtrasRoutes } from './server/routes/classroom-extras.
 import { registerClassroomPeerReviewRoutes } from './server/routes/classroom-peer-review.js';
 import { registerAssessmentRoutes } from './server/routes/assessments.js';
 import { registerCourseCenterRoutes } from './server/routes/course-center.js';
+import {
+  registerTeacherMenuPermissionsRoutes,
+  teacherMenuPermissionGuard,
+} from './server/routes/teacher-menu-permissions.js';
 
 // Module-level cleanup reference for graceful shutdown (H-8)
 let currentCleanup: (() => Promise<void>) | null = null;
@@ -446,6 +450,9 @@ async function startServer() {
   // 会话带 mustChangePassword 标记，除查询/登出/改密外的写操作一律 403（前端另有全屏改密门）
   app.use(enforcePasswordChanged);
 
+  // 教师端模块授权兜底：未开通「课程资源 / 测评中心」的普通教师访问对应接口返回 403
+  app.use(teacherMenuPermissionGuard);
+
   // SEC-AUTH-SOCKET: Socket.IO 连接握手鉴权中间件，阻止匿名连接与身份伪造；
   // 含 SEC-AUTH-06 兜底 —— mustChangePassword 会话握手直接拒绝（见 auth.ts）。
   io.use(socketAuthMiddleware);
@@ -491,6 +498,9 @@ async function startServer() {
 
   // 课程中心：视频课程库 + 项目案例 + 学习进度（097 迁移）
   registerCourseCenterRoutes(ctx);
+
+  // 教师端菜单权限（098 迁移）
+  registerTeacherMenuPermissionsRoutes(ctx);
 
   // 四阶段课堂生命周期与教学环节门槛分开：
   // transitionStage 只跑本服务 registerStageGuard 的生命周期守卫。

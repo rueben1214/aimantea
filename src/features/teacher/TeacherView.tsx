@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useState, useEffect } from 'react';
 import type { ClassTabKey } from './classes/ClassTabs';
 import type { Dispatch, SetStateAction, MutableRefObject } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ShieldAlert } from 'lucide-react';
 import type {
   Lesson,
   ClassType,
@@ -52,6 +52,16 @@ const HomeworkReviewCenter = lazy(() =>
 const StudentAnalyticsCenter = lazy(() =>
   import('./aiup/pages/StudentAnalyticsCenter').then((m) => ({ default: m.StudentAnalyticsCenter })),
 );
+const PermissionAdminPage = lazy(() =>
+  import('./aiup/pages/PermissionAdminPage').then((m) => ({ default: m.PermissionAdminPage })),
+);
+import {
+  ALL_MENU_KEYS,
+  MENU_KEY_TO_TAB,
+  MENU_LABELS,
+  menuKeyForTab,
+  useMenuPermissions,
+} from './aiup/menuPermissions';
 const XueanEditor = lazy(() => import('./xuean/XueanEditor').then((m) => ({ default: m.XueanEditor })));
 const ModePackPrepShell = lazy(() =>
   import('../classroom/mode-pack/ModePackPrepShell').then((m) => ({ default: m.ModePackPrepShell })),
@@ -87,6 +97,7 @@ const TITLES: Record<string, string> = {
   live_class: '互动课堂',
   lesson_editor: '备课',
   xuean_editor: '备课',
+  permissions_admin: '权限管理',
 };
 
 /** 由 AI-UP 独立页面直接渲染（自带内边距与滚动）的 tab。 */
@@ -101,6 +112,7 @@ const AIUP_PAGE_TABS = [
   'analytics',
   'job',
   'interview',
+  'permissions_admin',
 ];
 
 /**
@@ -154,12 +166,32 @@ export function TeacherView(_props: TeacherViewProps = {}) {
         return <AiupJobPage />;
       case 'interview':
         return <AiupInterviewPage />;
+      case 'permissions_admin':
+        return <PermissionAdminPage />;
       default:
         return null;
     }
   };
 
   const isAiupPage = AIUP_PAGE_TABS.includes(teacherTab);
+
+  // 菜单授权守卫：未授权的模块不渲染内容，展示无权限提示；被限制时自动落到第一个可用模块
+  const menuPerms = useMenuPermissions();
+  const requiredMenuKey = menuKeyForTab(teacherTab);
+  const isAdminOnlyTab = teacherTab === 'permissions_admin';
+  // 管理员专属页（权限管理）：教师账号直接拦截，不请求接口、不显示错误提示
+  const adminChecking = isAdminOnlyTab && !menuPerms.loaded;
+  const adminDenied = isAdminOnlyTab && menuPerms.loaded && !menuPerms.isAdmin;
+  const menuDenied =
+    adminDenied || (!menuPerms.isAdmin && !!requiredMenuKey && !menuPerms.allowed.includes(requiredMenuKey));
+  const setTeacherTab = appData?.setTeacherTab;
+
+  React.useEffect(() => {
+    if (!menuPerms.loaded || menuPerms.isAdmin || !menuDenied || !setTeacherTab) return;
+    const firstAllowed = ALL_MENU_KEYS.find((k) => menuPerms.allowed.includes(k));
+    const firstTab = firstAllowed ? MENU_KEY_TO_TAB[firstAllowed] : undefined;
+    if (firstTab && firstTab !== teacherTab) setTeacherTab(firstTab);
+  }, [menuPerms.loaded, menuPerms.isAdmin, menuPerms.allowed, menuDenied, setTeacherTab, teacherTab]);
 
   return (
     <div
@@ -224,7 +256,29 @@ export function TeacherView(_props: TeacherViewProps = {}) {
               </div>
             )}
 
-            {teacherTab === 'dashboard' ? (
+            {adminChecking ? (
+              // 权限校验中：避免管理员专属页在权限未加载时误渲染（教师端不再弹出接口报错页）
+              <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] text-slate-400 gap-3">
+                <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+                <span className="text-sm font-medium">加载视图中...</span>
+              </div>
+            ) : menuDenied ? (
+              <div className="flex-1 flex flex-col items-center justify-center gap-3 p-10 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center">
+                  <ShieldAlert size={24} />
+                </div>
+                <div className="text-sm font-bold text-main">
+                  {requiredMenuKey
+                    ? `当前账号未开通「${MENU_LABELS[requiredMenuKey]}」功能`
+                    : '当前账号无权访问该页面'}
+                </div>
+                <div className="text-xs text-muted max-w-md leading-relaxed">
+                  {requiredMenuKey
+                    ? '如需使用，请联系管理员在「权限管理」中为该账号勾选对应模块；切换回已开通的功能即可继续使用。'
+                    : '该页面仅管理员账号可访问，请切换回已开通的教学功能。'}
+                </div>
+              </div>
+            ) : teacherTab === 'dashboard' ? (
               <Dashboard />
             ) : isAiupPage ? (
               renderAiupPage()
