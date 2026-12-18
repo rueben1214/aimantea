@@ -2,8 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Lock,
   User,
-  Users,
-  Shield,
   GraduationCap,
   ArrowRight,
   AlertCircle,
@@ -13,8 +11,13 @@ import {
   Check,
   UserPlus,
   RefreshCw,
+  Eye,
+  EyeOff,
+  BriefcaseBusiness,
+  Wrench,
+  Radar,
+  Database,
 } from 'lucide-react';
-import { useThemeStore } from '../store/themeStore';
 
 interface PublicClassOption {
   id: string;
@@ -37,7 +40,7 @@ function isLookupNameValid(rawName: string): boolean {
 
 interface LoginPageProps {
   onLoginSuccess: (session: {
-    role: 'teacher' | 'student';
+    role: 'teacher' | 'student' | 'administrator';
     userId?: string;
     username?: string;
     subRole?: 'administrator' | 'teacher';
@@ -54,40 +57,19 @@ interface LoginSiteInfo {
   logoUrl: string | null;
 }
 
-function getBuildAppVersion(): string {
-  return typeof __APP_VERSION__ === 'string' ? __APP_VERSION__.trim() : '';
-}
-
-/** 构建期注入的 commit 短哈希；vitest 等未注入环境下降级为空串。 */
-function getBuildCommit(): string {
-  return typeof __APP_COMMIT__ === 'string' ? __APP_COMMIT__.trim().slice(0, 7) : '';
-}
-
-function formatVersionBadge(rawVersion: string): string {
-  const cleaned = rawVersion.trim().replace(/^v/i, '');
-  return cleaned ? `v${cleaned}` : '';
-}
-
 export const LoginPage = React.memo(function LoginPage({ onLoginSuccess, lang }: LoginPageProps) {
-  const [activeTab, setActiveTab] = useState<'teacher' | 'student'>('teacher');
   const [siteInfo, setSiteInfo] = useState<LoginSiteInfo | null>(null);
-  const [appVersion, setAppVersion] = useState<string>(getBuildAppVersion);
   // 种子账号仍在用默认口令（口令 = 用户名）时才为真 —— 服务端判定，改密后自动转 false
   const [defaultSeedAccounts, setDefaultSeedAccounts] = useState<string[]>([]);
 
-  const loginLayout = useThemeStore((s) => s.resolvedLayouts.login);
-
-  // Teacher credentials state
-  const [username, setUsername] = useState('');
+  // 统一登录状态：教工用户名、管理员用户名和学生学号共用一个账号输入框，
+  // 由后端根据 users / students 账号类型返回对应会话。
+  const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
-  const [teacherError, setTeacherError] = useState('');
-  const [teacherSubmitting, setTeacherSubmitting] = useState(false);
-
-  // Student credentials & lookup state
-  const [manualStudentId, setManualStudentId] = useState('');
-  const [studentPassword, setStudentPassword] = useState('');
-  const [studentError, setStudentError] = useState('');
-  const [studentSubmitting, setStudentSubmitting] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const [allowPublicStudentLookup, setAllowPublicStudentLookup] = useState(true);
   const [isLookupOpen, setIsLookupOpen] = useState(false);
@@ -155,48 +137,48 @@ export const LoginPage = React.memo(function LoginPage({ onLoginSuccess, lang }:
     fetchSeedStatus();
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const fetchInstanceVersion = async () => {
-      try {
-        const res = await fetch('/health');
-        if (!res.ok) return;
-        const data = await res.json();
-        const runtimeVersion = typeof data?.version === 'string' ? data.version.trim() : '';
-        if (!cancelled && runtimeVersion) {
-          setAppVersion(runtimeVersion);
-        }
-      } catch {
-        // 降级保留构建期注入的 __APP_VERSION__
-      }
-    };
-    fetchInstanceVersion();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handleTeacherLogin = async (e: React.FormEvent) => {
+  const handleUnifiedLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setTeacherError('');
-    setTeacherSubmitting(true);
+    const finalAccount = account.trim();
+    const finalPassword = password.trim();
+    setLoginError('');
+
+    if (!finalAccount) {
+      setLoginError(lang === 'zh' ? '请输入账号' : 'Please enter your account');
+      return;
+    }
+    if (!finalPassword) {
+      setLoginError(lang === 'zh' ? '请输入密码' : 'Please enter your password');
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entrance: 'teacher', username: username.trim(), password }),
+        body: JSON.stringify({
+          entrance: 'unified',
+          account: finalAccount,
+          username: finalAccount,
+          studentId: finalAccount,
+          password: finalPassword,
+          rememberMe,
+        }),
       });
       if (res.ok) {
         const data = await res.json();
         onLoginSuccess(data.session);
       } else {
-        const errData = await res.json();
-        setTeacherError(errData.error || (lang === 'zh' ? '用户名或密码错误' : 'Invalid credentials'));
+        const errData = await res.json().catch(() => ({}));
+        setLoginError(
+          errData.error || (lang === 'zh' ? '账号或密码错误，请重试' : 'Incorrect account or password'),
+        );
       }
     } catch {
-      setTeacherError(lang === 'zh' ? '网络连接异常，请重试' : 'Network connection failure. Please try again.');
+      setLoginError(lang === 'zh' ? '网络连接异常，请重试' : 'Network connection failure. Please try again.');
     } finally {
-      setTeacherSubmitting(false);
+      setSubmitting(false);
     }
   };
 
@@ -291,47 +273,10 @@ export const LoginPage = React.memo(function LoginPage({ onLoginSuccess, lang }:
   };
 
   const handleSelectLookedUpStudent = (studentNumber: string) => {
-    setManualStudentId(studentNumber);
-    setStudentError('');
+    setAccount(studentNumber);
+    setLoginError('');
     closeLookupDialog();
     studentPasswordInputRef.current?.focus();
-  };
-
-  const handleStudentLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setStudentError('');
-    const finalStudentId = manualStudentId.trim();
-    if (!finalStudentId) {
-      setStudentError(lang === 'zh' ? '请输入学号' : 'Please enter Student ID');
-      return;
-    }
-    if (!studentPassword.trim()) {
-      setStudentError(lang === 'zh' ? '请输入个人密码或班级临时密码' : 'Please enter your password or class passcode');
-      return;
-    }
-    setStudentSubmitting(true);
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entrance: 'student',
-          studentId: finalStudentId,
-          password: studentPassword.trim(),
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        onLoginSuccess(data.session);
-      } else {
-        const errData = await res.json();
-        setStudentError(errData.error || (lang === 'zh' ? '找不到该学生记录' : 'Student record not found'));
-      }
-    } catch {
-      setStudentError(lang === 'zh' ? '网络连接异常，请重试' : 'Network connection failure. Please try again.');
-    } finally {
-      setStudentSubmitting(false);
-    }
   };
 
   const openRegisterDialog = () => {
@@ -403,59 +348,102 @@ export const LoginPage = React.memo(function LoginPage({ onLoginSuccess, lang }:
     }
   };
 
-  const arrangement = loginLayout.arrangement;
-  const isSplit = arrangement === 'split-left' || arrangement === 'split-right';
-  const justifyCardClass =
-    loginLayout.cardPosition === 'start'
-      ? 'items-start'
-      : loginLayout.cardPosition === 'end'
-        ? 'items-end'
-        : 'items-center';
+  const platformName = siteInfo?.siteName?.trim() || 'Aiiama';
 
-  const versionBadge = formatVersionBadge(appVersion);
-  const buildCommit = getBuildCommit();
+  const featureCards = [
+    {
+      icon: BriefcaseBusiness,
+      title: lang === 'zh' ? '人才培养方案' : 'Training Plan',
+      desc:
+        lang === 'zh'
+          ? '导入方案自动拆出能力标准，作为配课与能力评价的统一基准。'
+          : 'Turn training plans into competency standards for courses and assessment.',
+    },
+    {
+      icon: Wrench,
+      title: lang === 'zh' ? 'AI 实训闭环' : 'AI Practice Loop',
+      desc:
+        lang === 'zh'
+          ? '理论精讲、实操演练、AI 复盘评测，在同一条主线上走完。'
+          : 'Theory, hands-on practice and AI review in one continuous workflow.',
+    },
+    {
+      icon: Radar,
+      title: lang === 'zh' ? '能力画像' : 'Competency Profile',
+      desc:
+        lang === 'zh'
+          ? '教师复核后的成绩逐维沉淀成雷达，每一分都能追溯到作品。'
+          : 'Verified results become traceable competency radar profiles.',
+    },
+    {
+      icon: Database,
+      title: lang === 'zh' ? '校本内容' : 'School-based Content',
+      desc:
+        lang === 'zh'
+          ? '学校自建课程与材料，自动挂接到方案的能力点与知识点。'
+          : 'Self-built courses and materials linked to competencies and knowledge points.',
+    },
+  ];
 
   const brandBlock = (
-    <div key="brand" data-login-region="brand" className={isSplit ? 'text-left space-y-3' : 'text-center mb-6'}>
+    <div key="brand" data-login-region="brand" className="text-left">
       {siteInfo?.logoUrl ? (
         <img
           src={siteInfo.logoUrl}
-          alt={siteInfo.siteName || 'logo'}
-          width={64}
-          height={64}
+          alt={platformName}
+          width={52}
+          height={52}
           fetchPriority="high"
           decoding="async"
-          className={`${isSplit ? '' : 'inline-block'} h-16 w-16 object-contain mb-3 rounded-xl`}
+          className="h-[52px] w-[52px] object-contain rounded-2xl"
         />
       ) : (
-        <div
-          className="inline-flex items-center justify-center p-3 bg-primary-theme rounded-2xl shadow-lg mb-3 text-white"
-          data-theme-control="badge"
-        >
-          <GraduationCap size={32} />
+        <div className="mb-5 inline-flex h-[52px] w-[52px] items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-500 text-white shadow-lg shadow-blue-500/20">
+          <GraduationCap size={30} />
         </div>
       )}
-      <h1
-        className={`text-2xl sm:text-3xl font-black text-main tracking-tight flex items-center ${isSplit ? 'justify-start' : 'justify-center'} gap-2`}
-      >
-        {siteInfo?.siteName || 'OpenLearn Next'}{' '}
-        {versionBadge && (
-          <span
-            data-testid="login-version-badge"
-            className="text-primary-ink font-medium text-xs bg-primary-theme/15 px-2 py-0.5 rounded-full border border-primary-theme/30 theme-accent-badge"
-          >
-            {versionBadge}
-          </span>
-        )}
-        {versionBadge && buildCommit && (
-          <span data-testid="login-build-commit" className="font-mono text-[10px] text-subtle">
-            {buildCommit}
-          </span>
+      <div className="mb-3 flex items-center gap-2">
+        <span className="text-[26px] font-black tracking-tight text-slate-900">{platformName}</span>
+      </div>
+      <h1 className="text-[34px] font-black leading-[1.22] tracking-tight text-slate-900 sm:text-[40px]">
+        {lang === 'zh' ? (
+          <>
+            能力导向的
+            <br />
+            AI 人才培养实训平台
+          </>
+        ) : (
+          <>
+            Competency-oriented
+            <br />
+            AI Talent Training Platform
+          </>
         )}
       </h1>
-      <p className="text-muted text-xs sm:text-sm mt-1">
+      <p className="mt-4 text-[15px] leading-7 text-slate-500">
         {siteInfo?.slogan ||
-          (lang === 'zh' ? '下一代智能数字化学习系统' : 'Next-Generation Intelligent Digital Learning Platform')}
+          (lang === 'zh'
+            ? '从人才培养方案到实训、评测、上岗，一条主线走完。'
+            : 'From training plans to practice, assessment and employment.')}
+      </p>
+
+      <div className="mt-8 grid max-w-[560px] grid-cols-1 gap-3 sm:grid-cols-2">
+        {featureCards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.title}
+              className="rounded-2xl border border-white/70 bg-white/70 p-4 shadow-[0_10px_30px_rgba(79,70,229,0.06)] backdrop-blur-sm"
+            >
+              <Icon size={19} className="mb-2.5 text-blue-600" />
+              <div className="text-[15px] font-bold text-slate-900">{card.title}</div>
+              <p className="mt-1.5 text-xs leading-5 text-slate-500">{card.desc}</p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-7 text-xs text-slate-400">
+        {lang === 'zh' ? '由 AI 教学能力引擎驱动' : 'Powered by the AI teaching engine'}
       </p>
     </div>
   );
@@ -465,16 +453,16 @@ export const LoginPage = React.memo(function LoginPage({ onLoginSuccess, lang }:
       <div
         key="seed-hint"
         data-login-region="seed-hint"
-        className="mb-5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2"
+        className="mt-5 rounded-xl border border-amber-500/35 bg-amber-500/90 p-3 text-xs text-amber-900 flex items-start gap-2"
         id="login_default_credential_hint"
       >
-        <KeyRound size={14} className="shrink-0 mt-0.5" />
-        <div className="space-y-1 min-w-0">
+        <KeyRound size={14} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 space-y-1">
           <p className="font-bold">
             {lang === 'zh' ? '首次安装？可以直接用默认口令登录' : 'First run? Sign in with the default password'}
           </p>
-          <p className="font-mono break-all">{defaultSeedAccounts.map((name) => `${name} / ${name}`).join('  ·  ')}</p>
-          <p className="opacity-85 leading-relaxed">
+          <p className="break-all font-mono">{defaultSeedAccounts.map((name) => `${name} / ${name}`).join('  ·  ')}</p>
+          <p className="leading-relaxed opacity-85">
             {lang === 'zh'
               ? '口令与账号名相同。登录后会强制你改密，改完这条提示自动消失。'
               : 'Password equals the username. You will be required to change it right after signing in.'}
@@ -485,246 +473,151 @@ export const LoginPage = React.memo(function LoginPage({ onLoginSuccess, lang }:
 
   const authFormBlock = (
     <div key="auth-form" data-login-region="auth-form">
-      {/* Custom Tab Switcher */}
-      <div className="flex bg-surface-secondary p-1 rounded-xl border border-theme gap-1 mb-6">
-        <button
-          type="button"
-          onClick={() => setActiveTab('teacher')}
-          data-theme-control="tab"
-          className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 cursor-pointer ${
-            activeTab === 'teacher'
-              ? 'bg-primary-theme text-white shadow-md'
-              : 'text-muted hover:text-main hover:bg-surface/60'
-          }`}
-        >
-          <Shield size={14} aria-hidden="true" />
-          {lang === 'zh' ? '教师与管理端' : 'Teacher / Staff Portal'}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('student')}
-          data-theme-control="tab"
-          className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition-all duration-200 flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 cursor-pointer ${
-            activeTab === 'student'
-              ? 'bg-primary-theme text-white shadow-md'
-              : 'text-muted hover:text-main hover:bg-surface/60'
-          }`}
-        >
-          <Users size={14} aria-hidden="true" />
-          {lang === 'zh' ? '学生自助端' : 'Student Self-Service'}
-        </button>
-      </div>
-
-      {activeTab === 'teacher' ? (
-        <form onSubmit={handleTeacherLogin} className="space-y-4">
-          {teacherError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs rounded-xl flex items-center gap-2">
-              <AlertCircle size={15} className="shrink-0" />
-              <span>{teacherError}</span>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <label htmlFor="teacher-username" className="text-xs font-medium text-muted flex items-center gap-1.5">
-              <User size={13} />
-              {lang === 'zh' ? '教工账户名 / username' : 'Staff Username'}
-            </label>
-            <input
-              id="teacher-username"
-              name="username"
-              type="text"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder={lang === 'zh' ? '输入教工账户名' : 'Enter staff username'}
-              data-theme-control="input"
-              className="w-full bg-surface-secondary border border-theme focus:border-primary-theme focus:ring-1 focus:ring-primary-theme rounded-xl text-xs sm:text-sm p-3 text-main outline-none placeholder-muted transition-colors"
-              required
-            />
+      <form onSubmit={handleUnifiedLogin} className="space-y-5">
+        {loginError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-5 text-rose-700"
+          >
+            <AlertCircle size={15} className="mt-0.5 shrink-0" />
+            <span>{loginError}</span>
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <label htmlFor="teacher-password" className="text-xs font-medium text-muted flex items-center gap-1.5">
-              <Lock size={13} />
-              {lang === 'zh' ? '输入登录密码 / password' : 'Access Password'}
-            </label>
+        <div className="space-y-2">
+          <label htmlFor="unified-account" className="text-sm font-medium text-slate-700">
+            {lang === 'zh' ? '账号' : 'Account'}
+          </label>
+          <input
+            id="unified-account"
+            name="account"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={account}
+            onChange={(e) => setAccount(e.target.value)}
+            placeholder={lang === 'zh' ? '教师 / 管理员用户名或学生学号' : 'Staff username or student number'}
+            className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
+            required
+          />
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="unified-password" className="text-sm font-medium text-slate-700">
+            {lang === 'zh' ? '密码' : 'Password'}
+          </label>
+          <div className="relative">
             <input
-              id="teacher-password"
+              ref={studentPasswordInputRef}
+              id="unified-password"
               name="password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={lang === 'zh' ? '输入登录密码' : 'Enter access password'}
-              data-theme-control="input"
-              className="w-full bg-surface-secondary border border-theme focus:border-primary-theme focus:ring-1 focus:ring-primary-theme rounded-xl text-xs sm:text-sm p-3 text-main outline-none placeholder-muted transition-colors"
+              placeholder={lang === 'zh' ? '请输入密码' : 'Enter your password'}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 pr-11 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
               required
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? (lang === 'zh' ? '隐藏密码' : 'Hide password') : lang === 'zh' ? '显示密码' : 'Show password'}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-slate-700"
+            >
+              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
           </div>
+        </div>
 
-          <button
-            type="submit"
-            disabled={teacherSubmitting}
-            data-theme-control="submit"
-            className="w-full mt-6 bg-primary-theme hover:opacity-95 disabled:opacity-50 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer shadow-lg active:scale-[0.98]"
-          >
-            <span>
-              {teacherSubmitting
-                ? lang === 'zh'
-                  ? '鉴权登录中...'
-                  : 'Authorizing...'
-                : lang === 'zh'
-                  ? '安全验证登录'
-                  : 'Authorized Sign In'}
-            </span>
-            <ArrowRight size={15} />
-          </button>
-
-          {allowTeacherRegistration && (
-            <div className="pt-1 text-center">
-              <button
-                type="button"
-                onClick={openRegisterDialog}
-                className="text-xs font-semibold text-primary-ink hover:text-primary-ink-hover inline-flex items-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded px-1 py-0.5 transition-colors"
-              >
-                <UserPlus size={12} aria-hidden="true" />
-                <span>{lang === 'zh' ? '申请教师账号' : 'Apply for a teacher account'}</span>
-              </button>
-            </div>
-          )}
-        </form>
-      ) : (
-        <form onSubmit={handleStudentLogin} className="space-y-4">
-          {studentError && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-xs rounded-xl flex items-center gap-2">
-              <AlertCircle size={15} className="shrink-0" />
-              <span>{studentError}</span>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="student-access-key" className="text-xs font-medium text-muted flex items-center gap-1.5">
-                <User size={13} />
-                {lang === 'zh' ? '学号 / Student ID' : 'Student Access Key'}
-              </label>
-              {allowPublicStudentLookup && (
-                <button
-                  type="button"
-                  onClick={openLookupDialog}
-                  className="text-xs font-semibold text-primary-ink hover:text-primary-ink-hover inline-flex items-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 rounded px-1 py-0.5 transition-colors"
-                >
-                  <Search size={12} aria-hidden="true" />
-                  <span>{lang === 'zh' ? '忘记学号？查询学号' : 'Forgot ID? Look up'}</span>
-                </button>
-              )}
-            </div>
+        <div className="flex items-center justify-between gap-3">
+          <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-slate-600">
             <input
-              id="student-access-key"
-              name="studentAccessKey"
-              type="text"
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={manualStudentId}
-              onChange={(e) => {
-                setManualStudentId(e.target.value);
-              }}
-              placeholder={lang === 'zh' ? '输入您的学号' : 'Enter your Student ID'}
-              data-theme-control="input"
-              className="w-full bg-surface-secondary border border-theme focus:border-primary-theme focus:ring-1 focus:ring-primary-theme rounded-xl text-xs sm:text-sm p-3 text-main outline-none placeholder-muted transition-colors"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-slate-900 accent-slate-900"
             />
-          </div>
+            {lang === 'zh' ? '记住我（7 天内免登录）' : 'Remember me for 7 days'}
+          </label>
+          {allowPublicStudentLookup && (
+            <button
+              type="button"
+              onClick={openLookupDialog}
+              className="shrink-0 text-xs font-medium text-blue-600 transition hover:text-blue-800"
+            >
+              {lang === 'zh' ? '忘记学号？' : 'Find student ID'}
+            </button>
+          )}
+        </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="student-password" className="text-xs font-medium text-muted flex items-center gap-1.5">
-              <Lock size={13} />
-              {lang === 'zh' ? '个人密码 / 临时班级密码' : 'Personal Password / Class Passcode'}
-            </label>
-            <input
-              ref={studentPasswordInputRef}
-              id="student-password"
-              name="studentPassword"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={studentPassword}
-              onChange={(e) => setStudentPassword(e.target.value)}
-              placeholder={lang === 'zh' ? '输入个人密码或临时班级密码' : 'Enter personal password or class passcode'}
-              data-theme-control="input"
-              className="w-full bg-surface-secondary border border-theme focus:border-primary-theme focus:ring-1 focus:ring-primary-theme rounded-xl text-xs sm:text-sm p-3 text-main outline-none placeholder-muted transition-colors"
-            />
-          </div>
+        <button
+          type="submit"
+          disabled={submitting}
+          data-theme-control="submit"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 text-sm font-bold text-white shadow-lg shadow-slate-900/15 transition hover:bg-slate-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {submitting ? (
+            lang === 'zh' ? (
+              '登录中...'
+            ) : (
+              'Signing in...'
+            )
+          ) : lang === 'zh' ? (
+            '登录'
+          ) : (
+            'Sign In'
+          )}
+          {!submitting && <ArrowRight size={16} />}
+        </button>
 
-          <button
-            type="submit"
-            disabled={studentSubmitting}
-            data-theme-control="submit"
-            className="w-full mt-6 bg-primary-theme hover:opacity-95 disabled:opacity-50 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer shadow-lg active:scale-[0.98]"
-          >
-            <span>
-              {studentSubmitting
-                ? lang === 'zh'
-                  ? '正在连接学生终端...'
-                  : 'Entering Desk...'
-                : lang === 'zh'
-                  ? '登录学生智慧桌面'
-                  : 'Login Interactive Desk'}
-            </span>
-            <ArrowRight size={15} />
-          </button>
-        </form>
-      )}
+        {allowTeacherRegistration && (
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={openRegisterDialog}
+              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-semibold text-blue-600 transition hover:text-blue-800"
+            >
+              <UserPlus size={12} aria-hidden="true" />
+              <span>{lang === 'zh' ? '申请教师账号' : 'Apply for a teacher account'}</span>
+            </button>
+          </div>
+        )}
+      </form>
     </div>
   );
-
-  const orderedSingleColumnBlocks: Record<string, React.ReactNode> = {
-    brand: brandBlock,
-    'seed-hint': seedHintBlock,
-    'auth-form': authFormBlock,
-  };
 
   return (
     <main
       id="login_page_container"
       data-theme-bg-canvas="login"
-      data-login-arrangement={arrangement}
-      className={`min-h-screen bg-app text-main flex flex-col ${justifyCardClass} justify-center p-4 sm:p-8 relative overflow-hidden font-sans transition-colors duration-200`}
+      data-login-arrangement="unified-split"
+      className="relative min-h-screen overflow-hidden font-sans text-slate-900"
+      style={{
+        background:
+          'radial-gradient(circle at 12% 12%, rgba(196,181,253,0.42), transparent 34%), radial-gradient(circle at 88% 18%, rgba(191,219,254,0.5), transparent 32%), linear-gradient(135deg, #f5f3ff 0%, #f8fbff 48%, #eefaf8 100%)',
+      }}
     >
-      {/* Decorative theme-tinted atmosphere blobs */}
-      <div className="pointer-events-none absolute top-[-10%] left-[-10%] w-[40rem] h-[40rem] rounded-full bg-primary-theme/10 blur-3xl -z-10" />
-      <div className="pointer-events-none absolute bottom-[-10%] right-[-10%] w-[35rem] h-[35rem] rounded-full bg-primary-theme/10 blur-3xl -z-10" />
+      <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[1180px] flex-col justify-center gap-10 px-5 py-10 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:px-10">
+        <section className="min-w-0 flex-1">
+          {brandBlock}
+          {seedHintBlock}
+        </section>
 
-      {isSplit ? (
-        <div
-          className={`w-full max-w-4xl flex flex-col ${
-            arrangement === 'split-right' ? 'lg:flex-row-reverse' : 'lg:flex-row'
-          } items-center gap-8 lg:gap-12`}
-        >
-          <div className="flex-1 w-full max-w-md space-y-4">
-            {brandBlock}
-            {seedHintBlock}
-          </div>
+        <section className="w-full max-w-[430px] shrink-0">
           <div
             id="login_card"
             data-theme-surface="card"
-            className="w-full max-w-md bg-surface/95 backdrop-blur-md rounded-2xl border border-theme shadow-2xl p-6 sm:p-8"
+            className="rounded-[22px] border border-white/80 bg-white/95 p-8 shadow-[0_24px_70px_rgba(30,41,59,0.14)] backdrop-blur-xl sm:p-9"
           >
+            <h2 className="mb-7 text-[26px] font-black tracking-tight text-slate-950">
+              {lang === 'zh' ? '登录' : 'Sign In'}
+            </h2>
             {authFormBlock}
           </div>
-        </div>
-      ) : (
-        <div
-          id="login_card"
-          data-theme-surface="card"
-          className={`w-full ${arrangement === 'top-banner' ? 'max-w-lg' : 'max-w-md'} bg-surface/95 backdrop-blur-md rounded-2xl border border-theme shadow-2xl p-6 sm:p-8 flex flex-col`}
-        >
-          {loginLayout.order.map((regionId) => orderedSingleColumnBlocks[regionId])}
-        </div>
-      )}
+        </section>
+      </div>
 
       {/* 原生模态 <dialog>（独立于登录 <form>，避免表单嵌套） */}
       <dialog

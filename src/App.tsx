@@ -147,8 +147,8 @@ export default function App() {
     );
   }
 
-  // AI-UP 风格皮肤仅作用于普通教师（管理员保持原生界面）
-  const isAiupGrow = activeRole === 'teacher' && session?.subRole !== 'administrator';
+  // 教师与管理员共用 AI-UP 工作台外壳；管理员能力通过侧边栏权限管理和管理页面进入。
+  const isAiupGrow = activeRole === 'teacher';
 
   return (
     <AcademicYearProvider>

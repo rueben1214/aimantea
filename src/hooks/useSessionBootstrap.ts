@@ -13,7 +13,7 @@ import {
   fetchSiteSettings as fetchSiteSettingsApi,
   postLogout,
 } from '../services/sessionService.js';
-import { hashToTab } from '../utils/teacherTabHash.js';
+import { resetMenuPermissions } from '../features/teacher/aiup/menuPermissions.js';
 
 export function useSessionBootstrap(deps: { fetchStudents: () => Promise<void> }) {
   const { fetchStudents } = deps;
@@ -86,12 +86,18 @@ export function useSessionBootstrap(deps: { fetchStudents: () => Promise<void> }
   };
 
   const handleLoginSuccess = (newSession: any) => {
+    resetMenuPermissions();
     setSession(newSession);
-    if (newSession.role === 'teacher') {
+    const isAdministrator =
+      newSession.role === 'administrator' || newSession.subRole === 'administrator';
+
+    if (newSession.role === 'teacher' || isAdministrator) {
       setActiveRole('teacher');
-      // 教师/管理员登录后的默认首页：若 URL hash 指定了有效 tab 则保持（如在新窗口打开、刷新或深层链接），否则回退到互动课堂
-      const hashTab = typeof window !== 'undefined' ? hashToTab(window.location.hash) : null;
-      appStore.getState().setTeacherTab(hashTab || 'live_class');
+      // 统一登录后先进入课程教学工作台；不恢复登录前 URL 中可能遗留的旧上课路由。
+      appStore.getState().setTeacherTab('dashboard');
+      if (typeof window !== 'undefined' && window.location.hash !== '#/dashboard') {
+        window.location.hash = '#/dashboard';
+      }
     } else {
       setActiveRole('student');
       setActiveStudentId(newSession.studentId);

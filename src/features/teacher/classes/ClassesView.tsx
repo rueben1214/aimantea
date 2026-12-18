@@ -94,9 +94,7 @@ export interface ClassesViewProps {
     | ((students: StudentType[] | ((prev: StudentType[]) => StudentType[])) => void);
   fetchClassStudents: (id: string) => Promise<void>;
   fetchStudents: () => Promise<void>;
-  setImportError: Dispatch<SetStateAction<string | null>>;
-  setImportSuccess: Dispatch<SetStateAction<string | null>>;
-  setShowImportModal: Dispatch<SetStateAction<boolean>>;
+  handleImportFile: (file: File) => Promise<{ success: boolean; message: string }>;
   fetchClasses: () => Promise<void>;
   classSubmissionFilters: Record<string, 'all' | 'submitted' | 'graded' | 'pending'>;
   setClassSubmissionFilters: Dispatch<SetStateAction<Record<string, 'all' | 'submitted' | 'graded' | 'pending'>>>;
@@ -602,12 +600,7 @@ export function ClassesView() {
               </div>
             )}
 
-            <ManualImportButton
-              lang={props.lang}
-              setImportError={props.setImportError}
-              setImportSuccess={props.setImportSuccess}
-              setShowImportModal={props.setShowImportModal}
-            />
+            <ManualImportButton lang={props.lang} onImportFile={props.handleImportFile} />
             <CreateClassButton lang={props.lang} fetchClasses={props.fetchClasses} />
             {/* 插件建班来源扩展（教务系统导入班级 / 年级模板建班，Issue IKYOXD）。 */}
             <ExtensionPointRenderer

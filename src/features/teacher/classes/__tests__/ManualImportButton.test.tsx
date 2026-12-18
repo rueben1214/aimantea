@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { ManualImportButton } from '../ManualImportButton';
+import { downloadCSVTemplate } from '../../../../services/bulkImportService';
+
+vi.mock('../../../../services/bulkImportService', () => ({
+  downloadCSVTemplate: vi.fn(),
+}));
 
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
 
 function makeProps(overrides: Partial<ReturnType<typeof baseProps>> = {}) {
@@ -15,9 +20,7 @@ function makeProps(overrides: Partial<ReturnType<typeof baseProps>> = {}) {
 function baseProps() {
   return {
     lang: 'zh' as 'zh' | 'en',
-    setImportError: vi.fn(),
-    setImportSuccess: vi.fn(),
-    setShowImportModal: vi.fn(),
+    onImportFile: vi.fn().mockResolvedValue({ success: true, message: '导入完成' }),
   };
 }
 
@@ -32,12 +35,38 @@ describe('ManualImportButton', () => {
     expect(screen.getByText('Manual Import')).toBeTruthy();
   });
 
-  it('calls the setters and opens the modal on click', () => {
-    const props = makeProps();
-    render(<ManualImportButton {...props} />);
-    fireEvent.click(screen.getByRole('button'));
-    expect(props.setImportError).toHaveBeenCalledWith(null);
-    expect(props.setImportSuccess).toHaveBeenCalledWith(null);
-    expect(props.setShowImportModal).toHaveBeenCalledWith(true);
+  it('opens the system file picker when main button is clicked', () => {
+    const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    render(<ManualImportButton {...makeProps()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '手动导入数据' }));
+
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    clickSpy.mockRestore();
+  });
+
+  it('imports the selected file and alerts the result', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const onImportFile = vi.fn().mockResolvedValue({ success: true, message: '导入完成' });
+    const { container } = render(<ManualImportButton {...makeProps({ onImportFile })} />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['班级名称,学生姓名\n一班,张三'], 'students.csv', { type: 'text/csv' });
+
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(onImportFile).toHaveBeenCalledWith(file));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('导入完成'));
+    alertSpy.mockRestore();
+  });
+
+  it('downloads the class template from the arrow menu', () => {
+    render(<ManualImportButton {...makeProps()} />);
+
+    expect(screen.queryByRole('menuitem', { name: '下载班级与学生模板' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '下载班级导入模板' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '下载班级与学生模板' }));
+
+    expect(downloadCSVTemplate).toHaveBeenCalledWith('class', 'zh');
   });
 });

@@ -106,21 +106,11 @@ export function AssessmentCenter() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-surface border border-theme rounded-2xl shadow-xl overflow-hidden">
-      {/* 头部 */}
-      <div className="px-6 py-4 border-b border-theme bg-surface-secondary/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-main flex items-center gap-2">
-            <ClipboardList size={18} className="text-indigo-500" />
-            {zh ? '测评中心' : 'Assessment Center'}
-          </h1>
-          <p className="text-xs text-muted mt-0.5">
-            {zh
-              ? '组卷、发布到班级、批改与统计。测试 / 考试 / 问卷共用同一套题目与判分模型。'
-              : 'Build papers, publish to classes, grade and analyse. Quizzes, exams and surveys share one item model.'}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
+    <div className="aiup-page">
+      <div className="aiup-page-stack">
+      <div className="aiup-page-title-row shrink-0">
+        <h1 className="aiup-page-title">{zh ? '测评中心' : 'Assessment Center'}</h1>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div className="inline-flex p-1 bg-surface-secondary border border-theme rounded-xl text-xs font-semibold">
             {(
               [
@@ -168,6 +158,7 @@ export function AssessmentCenter() {
         </div>
       </div>
 
+      <div className="aiup-card overflow-hidden">
       {error && (
         <div
           role="alert"
@@ -313,6 +304,7 @@ export function AssessmentCenter() {
           </div>
         </>
       )}
+      </div>
 
       {isCreateOpen && (
         <CreateAssessmentDialog
@@ -324,6 +316,7 @@ export function AssessmentCenter() {
           }}
         />
       )}
+      </div>
     </div>
   );
 }

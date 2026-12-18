@@ -14,7 +14,6 @@ import type {
   ProcessType,
 } from '../../types/app';
 import { AiupIconNav } from './aiup/AiupIconNav';
-import { AiupTopBar } from './aiup/AiupTopBar';
 import { AiupClassesPage } from './aiup/pages/AiupClassesPage';
 import { AiupResourcesPage } from './aiup/pages/AiupResourcesPage';
 import { AiupPreparePage } from './aiup/pages/AiupPreparePage';
@@ -72,34 +71,6 @@ import { useThemeStore } from '../../store/themeStore';
 import { isModePacksEnabled } from '../classroom/mode-pack/flags';
 import { ModePackSegmentTypeBridge } from '../classroom/mode-pack/ModePackSegmentTypeBridge';
 
-/** AI-UP 页面标题映射（顶栏展示当前页面名）。 */
-const TITLES: Record<string, string> = {
-  dashboard: '课程教学',
-  classes: '我的班级',
-  classes_detail: '我的班级',
-  points: '我的积分',
-  resources: '课程资源',
-  lab: '实训工具',
-  prepare: '开课备课',
-  assign: '作业下发',
-  review: '作业批改',
-  analytics: '学情分析',
-  job: '岗位分析',
-  interview: '面试推荐',
-  courses: '课程管理',
-  assessments: '测评中心',
-  homework_review: '作业批改',
-  student_analytics: '学情分析',
-  timetable: '课表管理',
-  computer_labs: '机房管理',
-  plugins: '插件中心',
-  help: '帮助文档',
-  live_class: '互动课堂',
-  lesson_editor: '备课',
-  xuean_editor: '备课',
-  permissions_admin: '权限管理',
-};
-
 /** 由 AI-UP 独立页面直接渲染（自带内边距与滚动）的 tab。 */
 const AIUP_PAGE_TABS = [
   'classes',
@@ -142,8 +113,6 @@ export function TeacherView(_props: TeacherViewProps = {}) {
     }
   }, [shouldRenderLiveClass, hasMountedLiveClass]);
 
-  const pageTitle = TITLES[teacherTab] ?? (teacherTab.startsWith('admin_') ? '管理后台' : '教师工作台');
-
   const renderAiupPage = () => {
     switch (teacherTab) {
       case 'classes':
@@ -174,6 +143,7 @@ export function TeacherView(_props: TeacherViewProps = {}) {
   };
 
   const isAiupPage = AIUP_PAGE_TABS.includes(teacherTab);
+  const isContainedLegacyTab = ['assessments', 'homework_review', 'student_analytics'].includes(teacherTab);
 
   // 菜单授权守卫：未授权的模块不渲染内容，展示无权限提示；被限制时自动落到第一个可用模块
   const menuPerms = useMenuPermissions();
@@ -203,8 +173,6 @@ export function TeacherView(_props: TeacherViewProps = {}) {
       <AiupIconNav />
 
       <div className="flex-1 min-w-0 overflow-hidden flex flex-col relative">
-        <AiupTopBar pageTitle={pageTitle} />
-
         <div className="flex-1 min-h-0 overflow-hidden flex flex-col relative">
           {/* 全局授课中悬浮监控胶囊 */}
           <ActiveClassFloatingPill />
@@ -289,7 +257,7 @@ export function TeacherView(_props: TeacherViewProps = {}) {
                 <CourseManagement />
               </div>
             ) : (
-              <div className="flex-1 min-h-0 overflow-auto p-6">
+              <div className={isContainedLegacyTab ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : 'flex-1 min-h-0 overflow-auto p-6'}>
                 {teacherTab === 'lesson_editor' || teacherTab === 'xuean_editor' ? (
                   isModePacksEnabled() ? (
                     <ModePackPrepShell requestedTab={teacherTab} />

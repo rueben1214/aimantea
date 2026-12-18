@@ -229,8 +229,8 @@ describe('Teacher Tab Hash Routing & Login Persistence (Issue #88)', () => {
   });
 
   describe('useSessionBootstrap handleLoginSuccess', () => {
-    it('preserves current URL tab on teacher login if hash is present', () => {
-      window.location.hash = '#/computer_labs';
+    it('always lands teachers on the teaching dashboard even if an old route exists', () => {
+      window.location.hash = '#/live_class';
       const { result } = renderHook(() =>
         useSessionBootstrap({
           fetchStudents: vi.fn().mockResolvedValue(undefined),
@@ -245,11 +245,12 @@ describe('Teacher Tab Hash Routing & Login Persistence (Issue #88)', () => {
         });
       });
 
-      expect(appStore.getState().teacherTab).toBe('computer_labs');
+      expect(appStore.getState().teacherTab).toBe('dashboard');
+      expect(window.location.hash).toBe('#/dashboard');
     });
 
-    it('falls back to live_class on teacher login if hash is empty', () => {
-      window.location.hash = '';
+    it('lands administrators on the same teaching dashboard', () => {
+      window.location.hash = '#/admin_directory';
       const { result } = renderHook(() =>
         useSessionBootstrap({
           fetchStudents: vi.fn().mockResolvedValue(undefined),
@@ -258,13 +259,15 @@ describe('Teacher Tab Hash Routing & Login Persistence (Issue #88)', () => {
 
       act(() => {
         result.current.handleLoginSuccess({
-          username: 'teacher',
-          role: 'teacher',
-          name: 'Teacher Lee',
+          username: 'admin',
+          role: 'administrator',
+          subRole: 'administrator',
+          name: 'System Admin',
         });
       });
 
-      expect(appStore.getState().teacherTab).toBe('live_class');
+      expect(appStore.getState().teacherTab).toBe('dashboard');
+      expect(window.location.hash).toBe('#/dashboard');
     });
   });
 });

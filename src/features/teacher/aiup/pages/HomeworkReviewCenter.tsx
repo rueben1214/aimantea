@@ -323,20 +323,10 @@ export function HomeworkReviewCenter() {
 
   /* ── 列表主页 ── */
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-surface border border-theme rounded-2xl shadow-xl overflow-hidden">
-      {/* 头部 */}
-      <div className="px-6 py-4 border-b border-theme bg-surface-secondary/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-main flex items-center gap-2">
-            <ClipboardCheck size={18} className="text-indigo-500" />
-            {zh ? '作业批改' : 'Homework Review'}
-          </h1>
-          <p className="text-xs text-muted mt-0.5">
-            {zh
-              ? '查看班级作业提交、逐份批改与评分。作业数据与测评中心分开管理，批改结果计入平时成绩。'
-              : 'Review class submissions, grade one by one. Homework is tracked separately from assessments.'}
-          </p>
-        </div>
+    <div className="aiup-page">
+      <div className="aiup-page-stack">
+      <div className="aiup-page-title-row shrink-0">
+        <h1 className="aiup-page-title">{zh ? '作业批改' : 'Homework Review'}</h1>
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -358,6 +348,7 @@ export function HomeworkReviewCenter() {
         </div>
       </div>
 
+      <div className="aiup-card overflow-hidden">
       {/* 统计条（可点击钻取明细） */}
       <div className="px-6 py-3 border-b border-theme grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
         <StatCard icon={<FileText size={15} />} label={zh ? '作业总数' : 'Homework'} value={merged.length} color="indigo" hint={zh ? '点击查看作业清单' : 'View homework list'} onClick={() => setDetailKind('all')} />
@@ -464,6 +455,7 @@ export function HomeworkReviewCenter() {
           </ul>
         )}
       </div>
+      </div>
 
       {isCreateOpen && (
         <CreateHomeworkDialog
@@ -500,6 +492,7 @@ export function HomeworkReviewCenter() {
           }}
         />
       )}
+      </div>
     </div>
   );
 }

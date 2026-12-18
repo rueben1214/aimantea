@@ -39,6 +39,7 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
   const [courses, setCourses] = useState<any[]>([]);
   const [cases, setCases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -46,6 +47,8 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
         const [c, k] = await Promise.all([ccApi.get('/courses'), ccApi.get('/cases')]);
         setCourses(c.courses || []);
         setCases(k.cases || []);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : '课程加载失败');
       } finally {
         setLoading(false);
       }
@@ -63,11 +66,13 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
         </button>
       </div>
 
-      {loading ? (
+      {error ? (
+        <div className="cc-empty"><div className="cc-empty-title">课程加载失败</div><div>{error}</div></div>
+      ) : loading ? (
         <div className="cc-empty">加载中…</div>
       ) : tab === 'courses' ? (
         courses.length === 0 ? (
-          <div className="cc-empty"><div className="cc-empty-title">暂无已发布课程</div><div>老师发布后会出现在这里。</div></div>
+          <div className="cc-empty"><div className="cc-empty-title">暂无班级课程</div><div>老师把课程推送到你所在的班级后，会出现在这里。</div></div>
         ) : (
           <div className="cc-grid">
             {courses.map((c) => (
@@ -76,6 +81,7 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
                 <div className="cc-card-body">
                   <div className="cc-card-title">{c.title}</div>
                   <div className="cc-card-meta">{c.category} · {c.lesson_count || 0} 课时</div>
+                  {c.class_names && <div className="cc-card-meta">推送班级：{c.class_names}</div>}
                   {c.subtitle && <div className="cc-card-meta" style={{ lineHeight: 1.5 }}>{c.subtitle}</div>}
                   <div className="cc-card-actions">
                     <button className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => onOpenCourse(c.id)}>开始学习</button>
@@ -86,7 +92,7 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
           </div>
         )
       ) : cases.length === 0 ? (
-        <div className="cc-empty"><div className="cc-empty-title">暂无已发布案例</div></div>
+        <div className="cc-empty"><div className="cc-empty-title">暂无班级项目案例</div><div>老师把项目案例推送到你所在的班级后，会出现在这里。</div></div>
       ) : (
         <div className="cc-grid">
           {cases.map((c) => (
@@ -95,6 +101,7 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
               <div className="cc-card-body">
                 <div className="cc-card-title">{c.title}</div>
                 <div className="cc-card-meta">{c.category} · {c.step_count || 0} 个步骤</div>
+                {c.class_names && <div className="cc-card-meta">推送班级：{c.class_names}</div>}
                 {c.summary && <div className="cc-card-meta" style={{ lineHeight: 1.5 }}>{c.summary}</div>}
                 <div className="cc-card-actions">
                   <button className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => onOpenCase(c.id)}>动手做</button>
@@ -114,19 +121,25 @@ export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: s
   const [detail, setDetail] = useState<any>(null);
   const [progress, setProgress] = useState<Record<string, any>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSave = useRef(0);
   const resumedFor = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    const [d, p] = await Promise.all([
-      ccApi.get(teacherPreview ? `/teacher/courses/${courseId}` : `/courses/${courseId}`),
-      ccApi.get(`/progress/course/${courseId}`),
-    ]);
-    setDetail(d);
-    setProgress(p.progress || {});
-    const first = d.lessons?.[0]?.id;
-    setActiveId((cur) => cur || first || null);
+    setLoadError(null);
+    try {
+      const [d, p] = await Promise.all([
+        ccApi.get(teacherPreview ? `/teacher/courses/${courseId}` : `/courses/${courseId}`),
+        ccApi.get(`/progress/course/${courseId}`),
+      ]);
+      setDetail(d);
+      setProgress(p.progress || {});
+      const first = d.lessons?.[0]?.id;
+      setActiveId((cur) => cur || first || null);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : '课程加载失败');
+    }
   }, [courseId, teacherPreview]);
 
   useEffect(() => { load(); }, [load]);
@@ -176,6 +189,14 @@ export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: s
 
   const completedCount = lessons.filter((l) => progress[l.id]?.completed).length;
 
+  if (loadError) {
+    return (
+      <div className="cc-empty">
+        <div className="cc-empty-title">无法打开课程</div>
+        <div>{loadError}</div>
+      </div>
+    );
+  }
   if (!detail) return <div className="cc-empty">加载中…</div>;
 
   return (
@@ -284,21 +305,30 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
   const [interactions, setInteractions] = useState<Record<string, any>>({});
   const [status, setStatus] = useState('in_progress');
   const [quizMsg, setQuizMsg] = useState<Record<string, string>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      const [d, p] = await Promise.all([
-        ccApi.get(teacherPreview ? `/teacher/cases/${caseId}` : `/cases/${caseId}`),
-        ccApi.get(`/cases/${caseId}/progress`),
-      ]);
-      setDetail(d);
-      if (p.progress) {
-        setStepNo(p.progress.currentStep || 1);
-        setDoneSteps(p.progress.completedSteps || []);
-        setInteractions(p.progress.interactions || {});
-        setStatus(p.progress.status || 'in_progress');
+      setLoadError(null);
+      try {
+        const [d, p] = await Promise.all([
+          ccApi.get(teacherPreview ? `/teacher/cases/${caseId}` : `/cases/${caseId}`),
+          ccApi.get(`/cases/${caseId}/progress`),
+        ]);
+        if (cancelled) return;
+        setDetail(d);
+        if (p.progress) {
+          setStepNo(p.progress.currentStep || 1);
+          setDoneSteps(p.progress.completedSteps || []);
+          setInteractions(p.progress.interactions || {});
+          setStatus(p.progress.status || 'in_progress');
+        }
+      } catch (e) {
+        if (!cancelled) setLoadError(e instanceof Error ? e.message : '案例加载失败');
       }
     })();
+    return () => { cancelled = true; };
   }, [caseId, teacherPreview]);
 
   const steps: any[] = detail?.steps || [];
@@ -355,6 +385,14 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
     }
   };
 
+  if (loadError) {
+    return (
+      <div className="cc-empty">
+        <div className="cc-empty-title">无法打开案例</div>
+        <div>{loadError}</div>
+      </div>
+    );
+  }
   if (!detail) return <div className="cc-empty">加载中…</div>;
 
   const percent = steps.length ? Math.round((doneSteps.length / steps.length) * 100) : 0;

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ccApi, mediaUrl, formatDuration } from '../api';
 import { UploadButton, useCcToast, CcToast, StatusBadge } from './shared';
 import TeacherPreview from './TeacherPreview';
+import AssignResourceDialog, { type AssignResourceTarget } from './AssignResourceDialog';
+import CreateTitleDialog from './CreateTitleDialog';
 
 type Course = any;
 type Lesson = any;
@@ -9,11 +11,15 @@ type Manual = any;
 
 const CATEGORIES = ['AIGC', '提示词工程', 'AI 视频', 'AI 绘画', 'AI 音频', '本校自建'];
 
-export default function TeacherCoursesAdmin() {
+export default function TeacherCoursesAdmin({ initialEditingId = null }: { initialEditingId?: string | null }) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(initialEditingId);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [pushTarget, setPushTarget] = useState<AssignResourceTarget | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [toast, showToast] = useCcToast();
 
   const load = useCallback(async () => {
@@ -32,15 +38,18 @@ export default function TeacherCoursesAdmin() {
     load();
   }, [load]);
 
-  const createCourse = async () => {
-    const title = window.prompt('新课程标题');
-    if (!title?.trim()) return;
+  const createCourse = async (title: string) => {
+    setCreating(true);
+    setCreateError(null);
     try {
-      const d = await ccApi.post('/teacher/courses', { title: title.trim() });
+      const d = await ccApi.post('/teacher/courses', { title });
       await load();
+      setCreateOpen(false);
       setEditingId(d.id);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : '创建失败');
+      setCreateError(e instanceof Error ? e.message : '创建失败');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -64,7 +73,7 @@ export default function TeacherCoursesAdmin() {
             上传视频课时、实验手册与配套材料，发布后学生可在课程中心学习并记录进度。
           </div>
         </div>
-        <button className="cc-btn cc-btn-primary" onClick={createCourse}>+ 新建课程</button>
+        <button className="cc-btn cc-btn-primary" onClick={() => { setCreateError(null); setCreateOpen(true); }}>+ 新建课程</button>
       </div>
 
       {loading ? (
@@ -95,6 +104,14 @@ export default function TeacherCoursesAdmin() {
                   <button className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setEditingId(c.id)}>
                     编辑内容
                   </button>
+                  <button
+                    className="cc-btn cc-btn-sm"
+                    disabled={c.status !== 'published'}
+                    title={c.status !== 'published' ? '发布后可推送给班级' : '推送到教学班'}
+                    onClick={() => setPushTarget({ type: 'course', id: c.id, title: c.title })}
+                  >
+                    推送
+                  </button>
                   <button className="cc-btn cc-btn-sm cc-btn-danger" onClick={() => removeCourse(c)}>
                     删除
                   </button>
@@ -107,6 +124,23 @@ export default function TeacherCoursesAdmin() {
       {previewId && (
         <TeacherPreview kind="course" id={previewId} onClose={() => setPreviewId(null)} />
       )}
+      <AssignResourceDialog
+        open={Boolean(pushTarget)}
+        fixedResource={pushTarget}
+        onClose={() => setPushTarget(null)}
+        onAssigned={() => showToast('已推送到班级')}
+      />
+      <CreateTitleDialog
+        open={createOpen}
+        title="新建视频课程"
+        label="课程标题"
+        placeholder="例如：Python 程序设计入门"
+        confirmText="创建并编辑"
+        busy={creating}
+        error={createError}
+        onClose={() => { if (!creating) setCreateOpen(false); }}
+        onSubmit={createCourse}
+      />
       <CcToast msg={toast} />
     </div>
   );

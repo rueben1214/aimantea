@@ -826,7 +826,32 @@ export function registerRosterRoutes(ctx: ServerContext) {
 
   app.post('/api/auth/login', loginLimiter, (req, res) => {
     try {
-      const { entrance, username, password, studentId } = req.body;
+      const rawBody = req.body || {};
+      let { entrance, username, password, studentId } = rawBody as {
+        entrance?: string;
+        username?: string;
+        password?: string;
+        studentId?: string;
+      };
+      const rememberMe = rawBody.rememberMe !== false;
+      const unifiedAccount = String(
+        rawBody.account || username || studentId || '',
+      ).trim();
+
+      // 统一登录入口：前端只提供一个账号框。按 users 表优先识别教工/管理员，
+      // 未命中再按学生学号/内部 ID 处理；具体密码错误仍返回统一文案。
+      if (!entrance || entrance === 'unified' || entrance === 'auto') {
+        if (!unifiedAccount) {
+          return res.status(400).json({ error: 'Account and password are required' });
+        }
+        const staffCandidate = kernelContainer.db
+          .prepare('SELECT id FROM users WHERE username = ?')
+          .get(unifiedAccount) as { id: string } | undefined;
+        entrance = staffCandidate ? 'teacher' : 'student';
+        username = unifiedAccount;
+        studentId = unifiedAccount;
+      }
+
       let sessionData: any = null;
       const auditLoginFailure = (reason: string, account: unknown) => {
         recordSecurityAudit('auth.login_failed', {
@@ -1009,23 +1034,25 @@ export function registerRosterRoutes(ctx: ServerContext) {
 
       if (sessionData) {
         const sessionToken = 'token_' + crypto.randomBytes(16).toString('hex');
-        // SEC-AUTH-03: session 添加 expires_at（24小时空闲 + 7天绝对）
+        // SEC-AUTH-03: session 添加 expires_at（24小时空闲 + 绝对过期）。
+        // 勾选“记住我”保留 7 天；未勾选时使用 24 小时绝对有效期且 Cookie 不落盘。
         const now = Date.now();
-        const expiresAt = now + 7 * 24 * 60 * 60 * 1000; // 7 天绝对过期
+        const absoluteTtlMs = rememberMe ? 7 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+        const expiresAt = now + absoluteTtlMs;
         kernelContainer.db
           .prepare('INSERT INTO client_sessions (id, session_data, updated_at, expires_at) VALUES (?, ?, ?, ?)')
           .run(sessionToken, JSON.stringify(sessionData), now, expiresAt);
 
-        // SEC-COOKIE: 根据环境与协议自适应设置 Secure 标志，对齐 7 天绝对过期时间
+        // SEC-COOKIE: 根据环境与协议自适应设置 Secure 标志；记住我时对齐 7 天过期时间。
         const isSecure =
           req.secure ||
           req.headers['x-forwarded-proto'] === 'https' ||
           (process.env.NODE_ENV === 'production' && process.env.ENABLE_HTTPS === 'true');
         const secureFlag = isSecure ? '; Secure' : '';
-        const maxAgeSeconds = 7 * 24 * 60 * 60; // 7 天（604800 秒），与 DB client_sessions.expires_at 精确对齐
+        const maxAgeCookie = rememberMe ? '; Max-Age=604800' : '';
         res.setHeader(
           'Set-Cookie',
-          `edu_os_token=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secureFlag}`,
+          `edu_os_token=${sessionToken}; Path=/; HttpOnly; SameSite=Lax${maxAgeCookie}${secureFlag}`,
         );
         return res.json({
           success: true,

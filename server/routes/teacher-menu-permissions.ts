@@ -73,12 +73,17 @@ export function getAllowedMenuKeys(userId: string): MenuKey[] {
  */
 export function teacherMenuPermissionGuard(req: Request, res: Response, next: NextFunction) {
   const urlPath = (req.path || req.url || '').split('?')[0];
-  const menuKey: MenuKey | undefined = urlPath.startsWith('/api/course-center')
-    ? 'resource'
-    : urlPath.startsWith('/api/assessments')
-      ? 'assessment'
-      : undefined;
-  if (!menuKey) return next();
+  const isAssignmentApi = /^\/api\/course-center\/teacher\/assignments(?:\/[^/]+)?$/.test(urlPath);
+
+  // 课程推送台账同时服务于「课程资源」「课程教学」「开课备课」。
+  // 其余课程中心接口仍归属课程资源，避免把内容编辑权限一并放开。
+  let requiredMenuKeys: MenuKey[] | undefined;
+  if (urlPath.startsWith('/api/course-center')) {
+    requiredMenuKeys = isAssignmentApi ? ['resource', 'teach', 'prepare'] : ['resource'];
+  } else if (urlPath.startsWith('/api/assessments')) {
+    requiredMenuKeys = ['assessment'];
+  }
+  if (!requiredMenuKeys) return next();
 
   const token = getCookieToken(req);
   if (!token) return next(); // 交给后续认证中间件返回 401
@@ -88,7 +93,8 @@ export function teacherMenuPermissionGuard(req: Request, res: Response, next: Ne
 
   const userId = session.userId;
   if (!userId) return next();
-  if (getAllowedMenuKeys(userId).includes(menuKey)) return next();
+  const allowedKeys = getAllowedMenuKeys(userId);
+  if (requiredMenuKeys.some((key) => allowedKeys.includes(key))) return next();
 
   return res.status(403).json({
     success: false,

@@ -8,7 +8,6 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ShieldCheck,
   RefreshCw,
   Loader2,
   Save,
@@ -141,54 +140,34 @@ export function PermissionAdminPage() {
   };
 
   return (
-    <div className="h-full overflow-auto bg-surface-secondary">
-      <div className="max-w-5xl mx-auto px-6 py-6 flex flex-col gap-4">
-        {/* 页头 */}
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-              <ShieldCheck size={20} />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold text-main">{zh ? '账号权限管理' : 'Account Permissions'}</h1>
-              <p className="text-xs text-muted mt-0.5">
-                {zh
-                  ? '按教师账号配置可用的左侧功能模块：未勾选的模块该账号登录后看不到、也进不去对应页面与接口。'
-                  : 'Choose which sidebar modules each teacher can use. Unchecked modules are hidden and blocked.'}
-              </p>
-            </div>
-          </div>
+    <div className="aiup-page">
+      <div className="aiup-page-stack">
+        <div className="aiup-page-title-row">
+          <h1 className="aiup-page-title">{zh ? '权限管理' : 'Permissions'}</h1>
           <button
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-theme bg-surface text-xs font-semibold text-main hover:bg-surface-secondary disabled:opacity-50 cursor-pointer"
+            className="aiup-btn aiup-btn-secondary"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             {zh ? '刷新' : 'Refresh'}
           </button>
         </div>
 
-        {/* 说明条 */}
-        <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-700 leading-relaxed">
-          {zh
-            ? '默认全部模块可用，取消勾选即可禁用；管理员账号固定拥有全部模块。保存后对该账号立即生效——该教师刷新页面或重新登录后左侧菜单即按授权显示。'
-            : 'All modules are enabled by default; uncheck to disable. Administrator accounts always keep all modules.'}
-        </div>
-
         {/* 状态 */}
         {loading ? (
-          <div className="rounded-xl border border-theme bg-surface p-10 flex items-center justify-center gap-2 text-sm text-muted">
+          <div className="aiup-card aiup-card-pad flex items-center justify-center gap-2 text-sm text-muted">
             <Loader2 size={18} className="animate-spin" />
             {zh ? '正在加载账号…' : 'Loading accounts…'}
           </div>
         ) : error ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-5 flex items-center gap-2 text-sm text-red-600">
+          <div className="aiup-card aiup-card-pad flex items-center gap-2 text-sm text-red-600">
             <AlertCircle size={16} />
             {error}
           </div>
         ) : accounts.length === 0 ? (
-          <div className="rounded-xl border border-theme bg-surface p-10 text-center text-sm text-muted">
+          <div className="aiup-card aiup-card-pad text-center text-sm text-muted">
             {zh ? '还没有教师账号。可先在管理后台创建教师账号，再回来授权。' : 'No teacher accounts yet.'}
           </div>
         ) : (
@@ -198,7 +177,7 @@ export function PermissionAdminPage() {
               const isDirty = !account.isAdmin && !sameKeys(draft, account.allowed);
               const saving = savingId === account.userId;
               return (
-                <div key={account.userId} className="rounded-xl border border-theme bg-surface p-4">
+                <div key={account.userId} className="aiup-card p-4">
                   {/* 账号信息 */}
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0">

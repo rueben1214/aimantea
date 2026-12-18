@@ -1,28 +1,59 @@
-import { Upload } from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Loader2, Upload } from 'lucide-react';
+import { TemplateSplitButton } from './TemplateSplitButton';
+
+export type ManualImportResult = {
+  success: boolean;
+  message: string;
+} | void;
 
 export interface ManualImportButtonProps {
   lang: 'zh' | 'en';
-  setImportError: (value: string | null) => void;
-  setImportSuccess: (value: string | null) => void;
-  setShowImportModal: (value: boolean) => void;
+  onImportFile: (file: File) => Promise<ManualImportResult>;
 }
 
-export function ManualImportButton({
-  lang,
-  setImportError,
-  setImportSuccess,
-  setShowImportModal,
-}: ManualImportButtonProps) {
+export function ManualImportButton({ lang, onImportFile }: ManualImportButtonProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // 允许连续选择同一个文件时再次触发 change。
+    event.target.value = '';
+    if (!file) return;
+
+    setImporting(true);
+    try {
+      const result = await onImportFile(file);
+      if (result?.message) {
+        window.alert(result.message);
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
-    <button
-      onClick={() => {
-        setImportError(null);
-        setImportSuccess(null);
-        setShowImportModal(true);
-      }}
-      className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors border border-indigo-200 rounded-lg font-medium cursor-pointer"
-    >
-      <Upload size={14} /> {lang === 'zh' ? '手动导入数据' : 'Manual Import'}
-    </button>
+    <>
+      <TemplateSplitButton
+        lang={lang}
+        tone="indigo"
+        templateType="class"
+        mainDisabled={importing}
+        icon={importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+        label={lang === 'zh' ? '手动导入数据' : 'Manual Import'}
+        arrowLabel={lang === 'zh' ? '下载班级导入模板' : 'Download class template'}
+        onMainClick={() => fileInputRef.current?.click()}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv,.json"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={handleFileChange}
+      />
+    </>
   );
 }

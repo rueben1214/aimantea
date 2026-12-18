@@ -13,7 +13,7 @@ interface ImportModalProps {
   show: boolean;
   onClose: () => void;
   lang: string;
-  handleImportFile: (file: File) => Promise<void> | void;
+  handleImportFile: (file: File) => Promise<unknown> | unknown;
   importError: string | null;
   importSuccess: string | null;
   isImporting: boolean;

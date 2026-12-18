@@ -1,186 +1,165 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, ArrowRight, ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { Search, ArrowRight, Info, Users } from 'lucide-react';
 import { useAppData } from '../../../../context/AppDataContext';
-import { useAppStore } from '../../../../store/appStore';
 import { AiupDrawer } from '../AiupDrawer';
-import type { Lesson, TimelineSegment } from '../../../../types/app';
+import { ccApi } from '../../../course-center/api';
+import { requestCourseEditor } from '../../../course-center/navigation';
 
-const STAGES = ['全部', '待开课', '已开课', '待配课', '来源需核对'];
+type ResourceType = 'course' | 'case';
 
-const SEGMENT_LABELS: Record<string, string> = {
-  intro: '情境导入',
-  lecture: '讲授',
-  practice: '练习',
-  summary: '总结',
-  quiz: '随堂测验',
-  homework: '作业',
-  discuss: '讨论',
-  demo: '演示',
-};
-
-/** 学案课的环节类型形如 xuean / xuean:preview / xuean:drill，按子类型给中文名。 */
-const XUEAN_LABELS: Record<string, string> = {
-  preview: '学案预习',
-  read: '学案研读',
-  drill: '学案练习',
-  quiz: '学案测验',
-  summary: '学案总结',
-};
-
-function segmentTypeLabel(type?: unknown): string {
-  const raw = String(type ?? '').trim();
-  if (!raw) return '—';
-  if (raw.startsWith('xuean')) {
-    const sub = raw.split(':')[1];
-    return sub ? XUEAN_LABELS[sub] ?? `学案·${sub}` : '学案';
-  }
-  return SEGMENT_LABELS[raw] ?? raw;
-}
-
-type ScheduleRow = {
+type AssignmentRow = {
   id: string;
+  resource_type: ResourceType;
+  resource_id: string;
   class_id: string;
-  lesson_id: string;
-  scheduled_date?: string;
-  status?: string | null;
+  class_name?: string | null;
+  student_count?: number;
+  assigned_by_name?: string | null;
+  resource_title?: string | null;
+  resource_status?: string | null;
+  item_count?: number;
+  created_at: string;
 };
 
-/** lesson.timeline 是 JSON 字符串（教案编辑器写入），解析失败一律降级为空数组。 */
-function parseTimeline(lesson: Lesson | null): TimelineSegment[] {
-  if (!lesson?.timeline) return [];
-  try {
-    const parsed = JSON.parse(lesson.timeline);
-    return Array.isArray(parsed) ? (parsed as TimelineSegment[]) : [];
-  } catch {
-    return [];
-  }
+type ResourceGroup = {
+  key: string;
+  resourceType: ResourceType;
+  resourceId: string;
+  title: string;
+  status?: string | null;
+  itemCount: number;
+  assignments: AssignmentRow[];
+  classIds: Set<string>;
+};
+
+type TypeFilter = 'all' | ResourceType;
+
+const FILTERS: Array<{ key: TypeFilter; label: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'course', label: '视频课程' },
+  { key: 'case', label: '项目案例' },
+];
+
+function formatTime(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** duration 可能是 "5m" / "45" / 300（秒）；统一换成分钟用于汇总。 */
-function segmentMinutes(seg: TimelineSegment): number {
-  const raw = seg.duration;
-  if (raw == null || raw === '') return 0;
-  if (typeof raw === 'number') return Math.round((raw > 120 ? raw / 60 : raw) * 10) / 10;
-  const m = /(\d+(?:\.\d+)?)/.exec(String(raw));
-  if (!m) return 0;
-  const n = Number(m[1]);
-  return /s(ec)?$/i.test(String(raw).trim()) ? Math.round((n / 60) * 10) / 10 : n;
-}
-
-function segmentDurationText(seg: TimelineSegment): string {
-  const raw = seg.duration;
-  if (raw == null || raw === '') return '未设置';
-  if (typeof raw === 'number') return raw > 120 ? `${Math.round(raw / 60)} 分钟` : `${raw} 分钟`;
-  return String(raw);
-}
-
+/**
+ * 开课备课：以「课程资源 → 教学班」推送记录为准。
+ * 页面外壳、统计卡、筛选条、表格和右侧抽屉沿用原 AI-UP 样式。
+ */
 export function AiupPreparePage() {
-  const { lessons, classes, addToast, setTeacherTab, onViewCourse, session } = useAppData();
-  const setCourseEditingLessonId = useAppStore((s) => s.setCourseEditingLessonId);
-  const [stage, setStage] = useState('全部');
+  const { classes, addToast, setTeacherTab } = useAppData();
+  const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<TypeFilter>('all');
   const [query, setQuery] = useState('');
 
-  // 抽屉 A：查看教学内容
-  const [contentLesson, setContentLesson] = useState<Lesson | null>(null);
-  const [contentOpen, setContentOpen] = useState(true);
-
-  // 抽屉 B：开课班级（真实读写 schedules）
-  const [classLesson, setClassLesson] = useState<Lesson | null>(null);
-  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [activeGroup, setActiveGroup] = useState<ResourceGroup | null>(null);
+  const [checkedClassIds, setCheckedClassIds] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
 
-  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
-  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
-
-  const fetchSchedules = useCallback(async () => {
+  const loadAssignments = useCallback(async (): Promise<AssignmentRow[]> => {
+    setLoading(true);
     try {
-      const res = await fetch('/api/schedules?pageSize=all', { credentials: 'include' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      const rows: ScheduleRow[] = Array.isArray(json?.data) ? json.data : [];
-      setSchedules(rows);
-    } catch {
-      // 拿不到排课就按「都没开课」展示，读写操作会在保存时报错提示，不静默假装成功。
-      setSchedules([]);
+      const qs = filter === 'all' ? '' : `?resourceType=${filter}`;
+      const data = await ccApi.get(`/teacher/assignments${qs}`);
+      const rows = Array.isArray(data.assignments) ? (data.assignments as AssignmentRow[]) : [];
+      setAssignments(rows);
+      return rows;
+    } catch (error) {
+      setAssignments([]);
+      addToast(
+        '已推送课程加载失败',
+        error instanceof Error ? error.message : '请稍后重试。',
+        'error',
+      );
+      return [];
     } finally {
-      setSchedulesLoaded(true);
+      setLoading(false);
     }
-  }, []);
+    // addToast 由全局 Context 提供，页面只需在筛选条件变化时重新拉取。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
 
   useEffect(() => {
-    void fetchSchedules();
-  }, [fetchSchedules]);
-
-  /** 课程 → 已排课的班级 id 列表（schedules 是 lesson 与 class 的真实关联表）。 */
-  const classIdsOfLesson = useCallback(
-    (lessonId: string) => {
-      const set = new Set<string>();
-      schedules.forEach((s) => {
-        if (s.lesson_id === lessonId && s.class_id) set.add(s.class_id);
-      });
-      return [...set];
-    },
-    [schedules],
-  );
+    void loadAssignments();
+  }, [loadAssignments]);
 
   const classNameById = useMemo(() => {
     const map = new Map<string, string>();
     classes.forEach((c) => map.set(c.id, c.name));
-    return map;
-  }, [classes]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return lessons.filter((l) => {
-      if (q && !l.title.toLowerCase().includes(q)) return false;
-      if (stage === '已开课') return classIdsOfLesson(l.id).length > 0;
-      if (stage === '待开课') return classIdsOfLesson(l.id).length === 0;
-      if (stage === '待配课' || stage === '来源需核对') return false;
-      return true;
+    assignments.forEach((a) => {
+      if (a.class_id && a.class_name) map.set(a.class_id, a.class_name);
     });
-  }, [lessons, query, stage, classIdsOfLesson]);
+    return map;
+  }, [classes, assignments]);
 
-  const openedCourseCount = useMemo(
-    () => lessons.filter((l) => classIdsOfLesson(l.id).length > 0).length,
-    [lessons, classIdsOfLesson],
+  const groups = useMemo<ResourceGroup[]>(() => {
+    const map = new Map<string, ResourceGroup>();
+
+    assignments.forEach((a) => {
+      const key = `${a.resource_type}:${a.resource_id}`;
+      let group = map.get(key);
+      if (!group) {
+        group = {
+          key,
+          resourceType: a.resource_type,
+          resourceId: a.resource_id,
+          title: a.resource_title || '内容已删除',
+          status: a.resource_status,
+          itemCount: Number(a.item_count || 0),
+          assignments: [],
+          classIds: new Set<string>(),
+        };
+        map.set(key, group);
+      }
+      group.assignments.push(a);
+      group.classIds.add(a.class_id);
+      // 同一资源的冗余字段理论上一致；保留最新非空值，避免旧记录缺字段。
+      if (!group.title || group.title === '内容已删除') {
+        group.title = a.resource_title || group.title;
+      }
+      if (!group.status && a.resource_status) group.status = a.resource_status;
+      if (!group.itemCount && a.item_count) group.itemCount = Number(a.item_count);
+    });
+
+    return [...map.values()].sort((x, y) => {
+      const tx = Math.max(...x.assignments.map((a) => new Date(a.created_at).getTime() || 0));
+      const ty = Math.max(...y.assignments.map((a) => new Date(a.created_at).getTime() || 0));
+      return ty - tx;
+    });
+  }, [assignments]);
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter((g) => {
+      if (g.title.toLowerCase().includes(q)) return true;
+      return g.assignments.some((a) => (a.class_name || '').toLowerCase().includes(q));
+    });
+  }, [groups, query]);
+
+  const uniqueClassCount = useMemo(() => {
+    const ids = new Set<string>();
+    assignments.forEach((a) => ids.add(a.class_id));
+    return ids.size;
+  }, [assignments]);
+
+  const totalStudentCount = useMemo(
+    () => assignments.reduce((sum, a) => sum + Number(a.student_count || 0), 0),
+    [assignments],
   );
 
-  // ── 抽屉 A ──────────────────────────────────────────────────────────────
-  const openContent = (lesson: Lesson) => {
-    setContentLesson(lesson);
-    setContentOpen(true);
-  };
-
-  const openInEditor = (lessonId: string) => {
-    onViewCourse(lessonId);
-    setCourseEditingLessonId(lessonId);
-    setTeacherTab('courses');
-    setContentLesson(null);
-  };
-
-  const contentSegments = useMemo(() => parseTimeline(contentLesson), [contentLesson]);
-  const contentMinutes = useMemo(
-    () => Math.round(contentSegments.reduce((sum, s) => sum + segmentMinutes(s), 0) * 10) / 10,
-    [contentSegments],
-  );
-
-  // ── 抽屉 B ──────────────────────────────────────────────────────────────
-  const readOnly = Boolean(
-    classLesson?.creator_id &&
-      session?.userId &&
-      classLesson.creator_id !== session.userId &&
-      session.subRole !== 'administrator',
-  );
-
-  const openClasses = (lesson: Lesson) => {
-    setClassLesson(lesson);
-    setChecked(new Set(classIdsOfLesson(lesson.id)));
-    if (!schedulesLoaded) void fetchSchedules();
+  const openClassDrawer = (group: ResourceGroup) => {
+    setActiveGroup(group);
+    setCheckedClassIds(new Set(group.classIds));
   };
 
   const toggleClass = (classId: string) => {
-    if (readOnly) return;
-    setChecked((prev) => {
+    setCheckedClassIds((prev) => {
       const next = new Set(prev);
       if (next.has(classId)) next.delete(classId);
       else next.add(classId);
@@ -188,108 +167,101 @@ export function AiupPreparePage() {
     });
   };
 
+  const openResourceEditor = (group: ResourceGroup) => {
+    if (!group.resourceId || group.title === '内容已删除') return;
+    requestCourseEditor(group.resourceType, group.resourceId);
+    setTeacherTab('resources');
+  };
+
+  const drawerClassOptions = useMemo(() => {
+    if (!activeGroup) return [];
+    const known = new Map<string, { id: string; name: string; studentCount: number }>();
+
+    classes.forEach((c) => {
+      known.set(c.id, { id: c.id, name: c.name, studentCount: Number(c.student_count || 0) });
+    });
+
+    activeGroup.assignments.forEach((a) => {
+      if (!known.has(a.class_id)) {
+        known.set(a.class_id, {
+          id: a.class_id,
+          name: a.class_name || a.class_id,
+          studentCount: Number(a.student_count || 0),
+        });
+      }
+    });
+
+    return [...known.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  }, [activeGroup, classes]);
+
   const saveClasses = async () => {
-    if (!classLesson || readOnly || saving) return;
-    const lessonId = classLesson.id;
-    const existing = classIdsOfLesson(lessonId);
-    const toAdd = [...checked].filter((id) => !existing.includes(id));
-    const toRemove = existing.filter((id) => !checked.has(id));
+    if (!activeGroup || saving) return;
+
+    const assignmentByClass = new Map(
+      activeGroup.assignments.map((a) => [a.class_id, a]),
+    );
+    const existingClassIds = new Set(assignmentByClass.keys());
+    const toAdd = [...checkedClassIds].filter((id) => !existingClassIds.has(id));
+    const toRemove = [...existingClassIds].filter((id) => !checkedClassIds.has(id));
 
     if (toAdd.length === 0 && toRemove.length === 0) {
       addToast('开课班级', '班级选择没有变化。', 'info');
+      setActiveGroup(null);
       return;
     }
 
     setSaving(true);
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
-      today.getDate(),
-    ).padStart(2, '0')}`;
-
-    const blocked: string[] = [];
-    const removable: { classId: string; scheduleId: string }[] = [];
+    const failures: string[] = [];
     let addedCount = 0;
     let removedCount = 0;
-    const failures: string[] = [];
 
     try {
-      // 1) 取消开课：先查该排课有没有考勤，有考勤就不删（删除会级联清掉考勤记录）
-      for (const classId of toRemove) {
-        const rows = schedules.filter((s) => s.lesson_id === lessonId && s.class_id === classId);
-        let hasAttendance = false;
-        for (const row of rows) {
-          try {
-            const res = await fetch(`/api/schedules/${row.id}/attendance`, { credentials: 'include' });
-            if (res.ok) {
-              const list = await res.json();
-              if (Array.isArray(list) && list.length > 0) {
-                hasAttendance = true;
-                break;
-              }
-            }
-          } catch {
-            hasAttendance = true; // 查不到就当有，宁可挡住也不误删考勤
-            break;
-          }
-        }
-        if (hasAttendance) blocked.push(classId);
-        else rows.forEach((row) => removable.push({ classId, scheduleId: row.id }));
-      }
-
-      // 2) 执行取消
-      for (const item of removable) {
-        const res = await fetch(`/api/classes/${item.classId}/schedules/${item.scheduleId}`, {
-          method: 'DELETE',
-          credentials: 'include',
-        });
-        if (res.ok) removedCount += 1;
-        else failures.push(`${classNameById.get(item.classId) ?? item.classId} 取消失败`);
-      }
-
-      // 3) 执行开课：以今天为排课日期写入 schedules，冲突类错误用 force 跳过
       for (const classId of toAdd) {
-        const res = await fetch(`/api/classes/${classId}/schedules`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            lessonId,
-            scheduledDate: todayStr,
-            status: 'scheduled',
-            notes: '从「开课备课 · 开课班级」开通',
-            force: true,
-          }),
-        });
-        if (res.ok) addedCount += 1;
-        else {
-          const err = await res.json().catch(() => null);
-          failures.push(`${classNameById.get(classId) ?? classId}：${err?.error ?? `HTTP ${res.status}`}`);
+        try {
+          await ccApi.post('/teacher/assignments', {
+            resourceType: activeGroup.resourceType,
+            resourceId: activeGroup.resourceId,
+            classId,
+          });
+          addedCount += 1;
+        } catch (error) {
+          const name = classNameById.get(classId) || classId;
+          failures.push(`${name}：${error instanceof Error ? error.message : '推送失败'}`);
         }
       }
 
-      await fetchSchedules();
-
-      if (blocked.length > 0) {
-        const names = blocked.map((id) => classNameById.get(id) ?? id).join('、');
-        addToast(
-          '部分班级未取消',
-          `${names} 已有考勤记录，取消开课会连带删除考勤，已跳过。请先在课表中处理该排课。`,
-          'warning',
-        );
+      for (const classId of toRemove) {
+        const assignment = assignmentByClass.get(classId);
+        if (!assignment) continue;
+        try {
+          await ccApi.del(`/teacher/assignments/${assignment.id}`);
+          removedCount += 1;
+        } catch (error) {
+          const name = classNameById.get(classId) || classId;
+          failures.push(`${name}：${error instanceof Error ? error.message : '移除失败'}`);
+        }
       }
+
+      const latestRows = await loadAssignments();
+
       if (failures.length > 0) {
         addToast('部分班级未保存', failures.join('；'), 'error');
-      }
-      if (addedCount + removedCount > 0) {
+        // 重新加载后保留抽屉，让勾选状态与服务端真实关系一致。
+        const refreshedAssignments = latestRows.filter(
+          (a) => a.resource_type === activeGroup.resourceType && a.resource_id === activeGroup.resourceId,
+        );
+        if (refreshedAssignments.length > 0) {
+          const classIds = new Set(refreshedAssignments.map((a) => a.class_id));
+          setActiveGroup({ ...activeGroup, assignments: refreshedAssignments, classIds });
+          setCheckedClassIds(classIds);
+        }
+      } else {
         const parts: string[] = [];
-        if (addedCount > 0) parts.push(`新开 ${addedCount} 个班`);
-        if (removedCount > 0) parts.push(`暂停 ${removedCount} 个班`);
-        addToast('开课班级已更新', parts.join('，'), 'success');
+        if (addedCount > 0) parts.push(`推送 ${addedCount} 个班`);
+        if (removedCount > 0) parts.push(`移除 ${removedCount} 个班`);
+        addToast('开课班级已更新', parts.join('，') || '已保存', 'success');
+        setActiveGroup(null);
       }
-
-      if (blocked.length === 0) setClassLesson(null);
-      // 被挡下的班实际仍是「开课中」，把勾选还原，避免界面与真实数据不一致
-      else setChecked((prev) => new Set([...prev, ...blocked]));
     } finally {
       setSaving(false);
     }
@@ -308,29 +280,29 @@ export function AiupPreparePage() {
 
         <div className="aiup-statgrid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
           <div className="aiup-statcard">
-            <span className="aiup-statcard-num">{lessons.length}</span>
-            <span className="aiup-statcard-label">方案课程</span>
+            <span className="aiup-statcard-num">{groups.length}</span>
+            <span className="aiup-statcard-label">已推送内容</span>
           </div>
           <div className="aiup-statcard">
-            <span className="aiup-statcard-num">{openedCourseCount}</span>
-            <span className="aiup-statcard-label">已开课</span>
+            <span className="aiup-statcard-num">{uniqueClassCount}</span>
+            <span className="aiup-statcard-label">覆盖教学班</span>
           </div>
           <div className="aiup-statcard">
-            <span className="aiup-statcard-num">{lessons.length - openedCourseCount}</span>
-            <span className="aiup-statcard-label">待开课</span>
+            <span className="aiup-statcard-num">{totalStudentCount}</span>
+            <span className="aiup-statcard-label">班级学生人次</span>
           </div>
         </div>
 
         <div className="aiup-page-head">
           <div className="aiup-segments">
-            {STAGES.map((s) => (
+            {FILTERS.map((item) => (
               <button
-                key={s}
+                key={item.key}
                 type="button"
-                className={`aiup-seg${stage === s ? ' on' : ''}`}
-                onClick={() => setStage(s)}
+                className={`aiup-seg${filter === item.key ? ' on' : ''}`}
+                onClick={() => setFilter(item.key)}
               >
-                {s}
+                {item.label}
               </button>
             ))}
           </div>
@@ -340,97 +312,107 @@ export function AiupPreparePage() {
             </span>
             <input
               className="aiup-input"
-              placeholder="搜索课程或实训内容"
+              placeholder="搜索课程、案例或开课班级"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="搜索课程"
+              aria-label="搜索已推送课程"
             />
           </div>
         </div>
 
         <div className="aiup-card aiup-table-wrap" style={{ padding: 0 }}>
-          <table className="aiup-table" style={{ minWidth: 760 }}>
+          <table className="aiup-table" style={{ minWidth: 900 }}>
             <thead>
               <tr>
-                <th>方案课程</th>
-                <th>实训内容</th>
-                <th>授课安排</th>
+                <th>课程资源</th>
+                <th>课程内容</th>
+                <th>开课班级</th>
                 <th>状态</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {loading ? (
                 <tr>
                   <td colSpan={5} style={{ textAlign: 'center', padding: 40, color: 'var(--text-subtle)' }}>
-                    暂无课程
+                    加载中…
+                  </td>
+                </tr>
+              ) : filteredGroups.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: 40, color: 'var(--text-subtle)' }}>
+                    暂无已推送课程，请到「课程教学」点击「开设课程」。
                   </td>
                 </tr>
               ) : (
-                filtered.map((l, i) => {
-                  const segs = parseTimeline(l);
-                  const classIds = classIdsOfLesson(l.id);
-                  const classNames =
-                    classIds.map((id) => classNameById.get(id)).filter(Boolean).join('、') || '尚未开课';
+                filteredGroups.map((group) => {
+                  const classNames = group.assignments
+                    .map((a) => a.class_name || classNameById.get(a.class_id) || '未知班级')
+                    .filter(Boolean);
+                  const visibleClassNames = classNames.slice(0, 3).join('、');
+                  const moreCount = classNames.length - 3;
+                  const withdrawn = group.status && group.status !== 'published';
+                  const deleted = !group.resourceId || group.title === '内容已删除';
+
                   return (
-                    <tr key={l.id}>
-                      <td style={{ fontWeight: 700 }}>
-                        {l.title}
-                        <span style={{ color: '#94a0b0', fontWeight: 500, fontSize: 12, marginLeft: 6 }}>
-                          第 {(i % 3) + 2} 学期
-                        </span>
+                    <tr key={group.key}>
+                      <td style={{ fontWeight: 700, minWidth: 220 }}>
+                        <span style={{ marginRight: 8 }}>{group.resourceType === 'course' ? '🎬' : '🧩'}</span>
+                        {group.title}
+                        <div style={{ color: '#94a0b0', fontWeight: 500, fontSize: 12, marginTop: 3 }}>
+                          {group.resourceType === 'course' ? '视频课程' : '项目案例'}
+                        </div>
                       </td>
                       <td>
-                        <div style={{ fontSize: 12.5 }}>
-                          {segs.length > 0 ? `${segs.length} 个教学环节` : '未编排教学环节'}
+                        <div style={{ fontSize: 12.5, color: '#59616e' }}>
+                          {group.itemCount > 0
+                            ? `${group.itemCount} ${group.resourceType === 'course' ? '个课时' : '个步骤'}`
+                            : '内容编排待完善'}
                         </div>
                         <button
                           type="button"
                           className="aiup-btn aiup-btn-link"
                           style={{ paddingLeft: 0 }}
-                          onClick={() => openContent(l)}
+                          disabled={deleted}
+                          onClick={() => openResourceEditor(group)}
                         >
-                          查看教学内容
+                          查看课程内容
                         </button>
                       </td>
-                      <td style={{ fontSize: 12.5, maxWidth: 240 }}>
-                        <span style={{ color: '#1d2129', fontWeight: 600 }}>{l.creator_name || '演示教师'}</span>
-                        <div style={{ color: '#59616e' }}>{classNames}</div>
+                      <td style={{ fontSize: 12.5, maxWidth: 280 }}>
+                        <span style={{ color: '#1d2129', fontWeight: 600 }}>
+                          {visibleClassNames || '尚未分配班级'}
+                          {moreCount > 0 ? ` 等 ${classNames.length} 个班` : ''}
+                        </span>
+                        <div style={{ color: '#94a0b0', marginTop: 3 }}>
+                          <Users size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+                          {group.assignments.reduce((sum, a) => sum + Number(a.student_count || 0), 0)} 名学生人次
+                        </div>
                       </td>
                       <td>
-                        {classIds.length > 0 ? (
+                        {withdrawn ? (
                           <>
-                            <span className="aiup-badge aiup-badge-green">已开课</span>
-                            <div style={{ fontSize: 11.5, color: '#94a0b0', marginTop: 4 }}>
-                              {classIds.length} 个班在教
-                            </div>
+                            <span className="aiup-badge aiup-badge-gray">已撤回发布</span>
+                            <div style={{ fontSize: 11.5, color: '#94a0b0', marginTop: 4 }}>学生端暂不可学</div>
                           </>
                         ) : (
                           <>
-                            <span className="aiup-badge aiup-badge-gray">待开课</span>
-                            <div style={{ fontSize: 11.5, color: '#94a0b0', marginTop: 4 }}>暂无班级</div>
+                            <span className="aiup-badge aiup-badge-green">已推送</span>
+                            <div style={{ fontSize: 11.5, color: '#94a0b0', marginTop: 4 }}>
+                              {group.classIds.size} 个班
+                            </div>
                           </>
                         )}
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 12 }}>
-                          <button
-                            type="button"
-                            className="aiup-btn aiup-btn-link"
-                            style={{ padding: 0 }}
-                            onClick={() => setTeacherTab('courses')}
-                          >
-                            管理课程
-                          </button>
-                          <button
-                            type="button"
-                            className="aiup-btn aiup-btn-link"
-                            style={{ padding: 0 }}
-                            onClick={() => openClasses(l)}
-                          >
-                            开课班级
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="aiup-btn aiup-btn-link"
+                          style={{ padding: 0 }}
+                          onClick={() => openClassDrawer(group)}
+                        >
+                          开课班级
+                        </button>
                       </td>
                     </tr>
                   );
@@ -439,163 +421,60 @@ export function AiupPreparePage() {
             </tbody>
           </table>
         </div>
-
       </div>
 
-      {/* ── 抽屉 A：查看教学内容 ─────────────────────────────────────────── */}
       <AiupDrawer
-        open={Boolean(contentLesson)}
-        title={contentLesson ? `${contentLesson.title} · 教学内容` : '教学内容'}
-        subtitle="按教案顺序展开，内容来自该课程的教案编排"
-        onClose={() => setContentLesson(null)}
+        open={Boolean(activeGroup)}
+        title={activeGroup ? `${activeGroup.title} · 开课班级` : '开课班级'}
+        onClose={() => (saving ? undefined : setActiveGroup(null))}
         footer={
           <>
             <span className="aiup-drawer-foot-info">
-              已展示 {contentSegments.length} / {contentSegments.length} 个环节
+              已选 {checkedClassIds.size} 个班
             </span>
             <button
               type="button"
               className="aiup-btn aiup-btn-primary"
-              onClick={() => contentLesson && openInEditor(contentLesson.id)}
-            >
-              在编辑器中打开
-            </button>
-          </>
-        }
-      >
-        <div className="aiup-drawer-note">
-          <span>
-            <b>{contentSegments.length}</b> 个教学环节组成教学内容
-          </span>
-          <span>{contentSegments.length > 0 ? '展开课程，查看环节目录' : '尚未编排环节'}</span>
-        </div>
-
-        {contentSegments.length === 0 ? (
-          <div className="aiup-drawer-warn">
-            <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>
-              这门课还没有教学环节。可以点右下角「在编辑器中打开」，在教案编辑器里添加环节，保存后这里会同步显示。
-            </span>
-          </div>
-        ) : (
-          <>
-            <button type="button" className="aiup-fold" onClick={() => setContentOpen((v) => !v)}>
-              <span className="aiup-fold-idx">01</span>
-              <span className="aiup-fold-main">
-                <span className="aiup-fold-title">{contentLesson?.title}</span>
-                <span className="aiup-fold-sub">
-                  {contentSegments.length} 个教学环节 · 合计约 {contentMinutes} 分钟
-                </span>
-              </span>
-              {contentOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-            </button>
-
-            {contentOpen ? (
-              <table className="aiup-mini-table">
-                <thead>
-                  <tr>
-                    <th style={{ width: 64 }}>环节</th>
-                    <th>环节名称</th>
-                    <th style={{ width: 88 }}>类型</th>
-                    <th style={{ width: 78 }}>时长</th>
-                    <th>要点</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contentSegments.map((seg, idx) => (
-                    <tr key={seg.id || idx}>
-                      <td style={{ color: '#94a0b0', fontWeight: 600 }}>{idx + 1}</td>
-                      <td style={{ fontWeight: 600 }}>{seg.title || '未命名环节'}</td>
-                      <td style={{ color: '#59616e' }}>{segmentTypeLabel(seg.type)}</td>
-                      <td style={{ color: '#59616e' }}>{segmentDurationText(seg)}</td>
-                      <td style={{ color: '#94a0b0' }}>
-                        {seg.notes ? String(seg.notes) : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : null}
-          </>
-        )}
-      </AiupDrawer>
-
-      {/* ── 抽屉 B：开课班级 ─────────────────────────────────────────────── */}
-      <AiupDrawer
-        open={Boolean(classLesson)}
-        title={classLesson ? `${classLesson.title} · 开课班级` : '开课班级'}
-        onClose={() => setClassLesson(null)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="aiup-btn aiup-btn-secondary"
-              disabled={readOnly}
-              onClick={() => addToast('全校可见', '「设为全校可见」需要校方方案权限，当前版本未开放。', 'info')}
-            >
-              设为全校可见…
-            </button>
-            <button
-              type="button"
-              className="aiup-btn aiup-btn-primary"
-              disabled={readOnly || saving}
+              disabled={saving}
               onClick={() => void saveClasses()}
             >
-              {saving ? '保存中…' : `开给选中的 ${checked.size} 个班`}
+              {saving ? '保存中…' : '保存班级设置'}
             </button>
           </>
         }
       >
         <div className="aiup-drawer-rule">
-          选中的班能看到这门课；一个班都不选＝暂停对学生开放（保留学生历史记录），绝不会自动转为全校可见。
+          勾选的班级可以学习该内容；取消勾选会立即移除该班访问权限，学生历史学习进度会保留，重新推送后可继续查看。
         </div>
 
-        {readOnly ? (
+        {drawerClassOptions.length === 0 ? (
           <div className="aiup-drawer-warn">
             <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>
-              您当前为只读浏览权限（非主讲开课人或协作教师），无法调整开课班级。如需参与授课，请联系主讲开课老师添加协作权限。
-            </span>
+            <span>暂无可选班级。请先到「我的班级」创建教学班并添加学生。</span>
           </div>
-        ) : null}
-
-        <div className="aiup-check-list">
-          {classes.length === 0 ? (
-            <div className="aiup-drawer-warn">
-              <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>您名下还没有班级。先到「我的班级」创建班级，再回来开课。</span>
-            </div>
-          ) : (
-            classes.map((c) => {
-              const on = checked.has(c.id);
+        ) : (
+          <div className="aiup-check-list">
+            {drawerClassOptions.map((c) => {
+              const on = checkedClassIds.has(c.id);
               return (
-                <label
-                  key={c.id}
-                  className={`aiup-check${on ? ' on' : ''}${readOnly ? ' is-disabled' : ''}`}
-                  onClick={(e) => {
-                    if (readOnly) {
-                      e.preventDefault();
-                      return;
-                    }
-                  }}
-                >
+                <label key={c.id} className={`aiup-check${on ? ' on' : ''}`}>
                   <input
                     type="checkbox"
                     checked={on}
-                    disabled={readOnly}
+                    disabled={saving}
                     onChange={() => toggleClass(c.id)}
                   />
                   <span className="aiup-check-name">{c.name}</span>
-                  <span className="aiup-check-count">{c.student_count ?? 0} 人</span>
+                  <span className="aiup-check-count">{c.studentCount} 人</span>
                 </label>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
 
         <div className="aiup-drawer-note">
-          <span>数据来源：班级列表 + 课表排课（schedules）</span>
-          <span>当前已开给 {classIdsOfLesson(classLesson?.id ?? '').length} 个班</span>
+          <span>数据来源：课程班级推送记录</span>
+          <span>最近更新：{activeGroup?.assignments[0] ? formatTime(activeGroup.assignments[0].created_at) : '—'}</span>
         </div>
       </AiupDrawer>
     </div>

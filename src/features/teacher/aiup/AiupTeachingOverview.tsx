@@ -1,12 +1,38 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, Users, FileCheck2, Send, ArrowUpRight } from 'lucide-react';
 import { useAppData } from '../../../context/AppDataContext';
+import { ccApi } from '../../course-center/api';
 
-export function AiupTeachingOverview() {
-  const { lessons, classes, approvals, setTeacherTab } = useAppData();
+type AssignmentRow = {
+  resource_type: 'course' | 'case';
+  resource_id: string;
+};
+
+export function AiupTeachingOverview({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { classes, approvals, setTeacherTab } = useAppData();
+  const [pushedResourceCount, setPushedResourceCount] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await ccApi.get('/teacher/assignments');
+        const rows: AssignmentRow[] = data.assignments || [];
+        const uniqueResources = new Set(
+          rows.map((item) => `${item.resource_type}:${item.resource_id}`),
+        );
+        if (!cancelled) setPushedResourceCount(uniqueResources.size);
+      } catch {
+        if (!cancelled) setPushedResourceCount(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
 
   const stats = [
-    { label: '在教课程', value: lessons.length, icon: BookOpen },
+    { label: '在教课程', value: pushedResourceCount, icon: BookOpen },
     { label: '教学班级', value: classes.length, icon: Users },
     { label: '待复核作品', value: approvals.length, icon: FileCheck2, accent: true },
   ];

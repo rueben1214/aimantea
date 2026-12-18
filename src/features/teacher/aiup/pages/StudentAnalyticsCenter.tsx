@@ -10,7 +10,6 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3,
   RefreshCw,
   Users,
   TrendingUp,
@@ -58,6 +57,36 @@ interface ClassInfo {
 }
 
 type SortKey = 'total' | 'attendance' | 'name';
+
+const GRADE_LEVEL_KEYS = ['A', 'B', 'C', 'D', 'E'] as const;
+type GradeLevelKey = (typeof GRADE_LEVEL_KEYS)[number];
+
+function normalizeGradeLevel(level: string): GradeLevelKey | null {
+  const normalized = (level || '').toUpperCase();
+  const key = GRADE_LEVEL_KEYS.find((grade) => normalized.startsWith(grade));
+  if (key) return key;
+  // 兼容旧版 A/B/C/D/F 口径：F 与当前 E 同为不及格档。
+  if (normalized.startsWith('F')) return 'E';
+  return null;
+}
+
+function getGradeBadgeClass(level: string): string {
+  switch (level.toUpperCase()) {
+    case 'A':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'B':
+      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+    case 'C':
+      return 'bg-amber-50 text-amber-700 border-amber-200';
+    case 'D':
+      return 'bg-orange-50 text-orange-700 border-orange-200';
+    case 'E':
+    case 'F':
+      return 'bg-red-50 text-red-700 border-red-200';
+    default:
+      return 'bg-slate-50 text-slate-600 border-slate-200';
+  }
+}
 
 /* ───────────────────────── 演示数据 ───────────────────────── */
 
@@ -194,14 +223,10 @@ export function StudentAnalyticsCenter() {
   }, [grades, attendance]);
 
   const gradeDistribution = useMemo(() => {
-    const buckets: Record<string, number> = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+    const buckets: Record<GradeLevelKey, number> = { A: 0, B: 0, C: 0, D: 0, E: 0 };
     grades.forEach((g) => {
-      const level = (g.gradeLevel || '').toUpperCase();
-      if (level.startsWith('A')) buckets.A++;
-      else if (level.startsWith('B')) buckets.B++;
-      else if (level.startsWith('C')) buckets.C++;
-      else if (level.startsWith('D')) buckets.D++;
-      else buckets.F++;
+      const key = normalizeGradeLevel(g.gradeLevel);
+      if (key) buckets[key]++;
     });
     return buckets;
   }, [grades]);
@@ -239,20 +264,10 @@ export function StudentAnalyticsCenter() {
 
   /* ── 列表主页 ── */
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-surface border border-theme rounded-2xl shadow-xl overflow-hidden">
-      {/* 头部 */}
-      <div className="px-6 py-4 border-b border-theme bg-surface-secondary/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
-        <div className="min-w-0">
-          <h1 className="text-base font-bold text-main flex items-center gap-2">
-            <BarChart3 size={18} className="text-indigo-500" />
-            {zh ? '学生学情分析' : 'Student Analytics'}
-          </h1>
-          <p className="text-xs text-muted mt-0.5">
-            {zh
-              ? '基于真实考勤与成绩数据，查看班级整体学情、成绩分布与学生个人画像。'
-              : 'Class-wide analytics driven by real attendance and grade data.'}
-          </p>
-        </div>
+    <div className="aiup-page">
+      <div className="aiup-page-stack">
+      <div className="aiup-page-title-row shrink-0">
+        <h1 className="aiup-page-title">{zh ? '学情分析' : 'Learning Analytics'}</h1>
         <div className="flex items-center gap-2 shrink-0">
           <select
             value={classId}
@@ -278,6 +293,7 @@ export function StudentAnalyticsCenter() {
         </div>
       </div>
 
+      <div className="aiup-card overflow-hidden">
       {loading ? (
         <div className="flex-1 flex items-center justify-center gap-2 text-sm text-muted">
           <Loader2 size={18} className="animate-spin" />
@@ -302,11 +318,15 @@ export function StudentAnalyticsCenter() {
                 {zh ? '成绩等级分布' : 'Grade distribution'}
               </h3>
               <div className="mt-4 space-y-2.5">
-                {(['A', 'B', 'C', 'D', 'F'] as const).map((level) => {
+                {GRADE_LEVEL_KEYS.map((level) => {
                   const val = gradeDistribution[level];
                   const pct = (val / maxBucket) * 100;
-                  const colorMap: Record<string, string> = {
-                    A: '#16a34a', B: '#1664ff', C: '#d97706', D: '#ea580c', F: '#dc2626',
+                  const colorMap: Record<GradeLevelKey, string> = {
+                    A: '#16a34a',
+                    B: '#1664ff',
+                    C: '#d97706',
+                    D: '#ea580c',
+                    E: '#dc2626',
                   };
                   return (
                     <div key={level} className="flex items-center gap-2">
@@ -430,13 +450,11 @@ export function StudentAnalyticsCenter() {
                       <td className="px-4 py-2.5 text-center">{g.examScore ?? '—'}</td>
                       <td className="px-4 py-2.5 text-center font-bold text-main">{g.totalScore ?? '—'}</td>
                       <td className="px-4 py-2.5 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-2xs font-bold border ${
-                          g.gradeLevel === 'A'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : g.gradeLevel === 'B'
-                              ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}>{g.gradeLevel}</span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-2xs font-bold border ${getGradeBadgeClass(g.gradeLevel)}`}
+                        >
+                          {normalizeGradeLevel(g.gradeLevel) ?? g.gradeLevel}
+                        </span>
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <button
@@ -465,6 +483,8 @@ export function StudentAnalyticsCenter() {
           </p>
         </div>
       )}
+      </div>
+      </div>
     </div>
   );
 }

@@ -15,6 +15,14 @@ import { requireAuth } from '../middleware/auth.js';
 import type { ServerContext } from '../context.js';
 import { sendSafeError } from '../utils/error-handler.js';
 import { getFileStorageService } from '../services/file-storage/index.js';
+import {
+  authorizeClass,
+  isAdministrator,
+  isTeacher,
+  rejectUnless,
+  studentActorId,
+  type AccessSession,
+} from '../services/class-access.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function db(): any {
@@ -68,6 +76,119 @@ function mapCaseStep(row: Record<string, unknown>) {
 }
 
 const TEACHER_ROLES: string[] = ['teacher', 'administrator'];
+type CcResourceType = 'course' | 'case';
+
+function isCcStaff(session: AccessSession | null | undefined): boolean {
+  return isAdministrator(session) || isTeacher(session);
+}
+
+/** 登录会话中的学生可能存的是 students.id 或学号，统一解析成 class_students 使用的主键。 */
+function resolveStudentId(session: AccessSession | null | undefined): string {
+  const raw = studentActorId(session);
+  if (!raw) return '';
+  const row = db()
+    .prepare('SELECT id FROM students WHERE id = ? OR student_number = ? LIMIT 1')
+    .get(raw, raw) as { id: string } | undefined;
+  return row?.id || raw;
+}
+
+function studentCanAccessResource(
+  studentId: string,
+  resourceType: CcResourceType,
+  resourceId: string,
+): boolean {
+  if (!studentId || !resourceId) return false;
+  const row = db()
+    .prepare(
+      `SELECT 1 AS ok
+         FROM course_class_assignments a
+         JOIN class_students cs ON cs.class_id = a.class_id
+        WHERE a.resource_type = ?
+          AND a.resource_id = ?
+          AND cs.student_id = ?
+        LIMIT 1`,
+    )
+    .get(resourceType, resourceId, studentId) as { ok: number } | undefined;
+  return Boolean(row?.ok);
+}
+
+function studentCanAccessCourseLesson(studentId: string, lessonId: string): boolean {
+  const row = db()
+    .prepare('SELECT course_id FROM library_lessons WHERE id = ?')
+    .get(lessonId) as { course_id: string } | undefined;
+  return Boolean(row?.course_id && studentCanAccessResource(studentId, 'course', row.course_id));
+}
+
+function jsonContainsAsset(value: unknown, assetId: string): boolean {
+  if (typeof value === 'string') return value === assetId;
+  if (Array.isArray(value)) return value.some((item) => jsonContainsAsset(item, assetId));
+  if (value && typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).some((item) =>
+      jsonContainsAsset(item, assetId),
+    );
+  }
+  return false;
+}
+
+/** 判断媒体 asset 是否被该学生可访问的已推送课程/案例引用。 */
+function studentCanAccessAsset(studentId: string, assetId: string): boolean {
+  if (!studentId || !assetId) return false;
+
+  const courseIds = new Set<string>();
+  const addCourseIds = (rows: Array<{ course_id?: string; id?: string }>) => {
+    for (const row of rows) {
+      const id = row.course_id || row.id;
+      if (id) courseIds.add(id);
+    }
+  };
+
+  addCourseIds(
+    db()
+      .prepare(
+        `SELECT course_id FROM library_lessons
+          WHERE video_asset_id = ? OR pdf_asset_id = ? OR ppt_asset_id = ?`,
+      )
+      .all(assetId, assetId, assetId) as Array<{ course_id: string }>,
+  );
+  addCourseIds(
+    db()
+      .prepare('SELECT course_id FROM library_manuals WHERE file_asset_id = ?')
+      .all(assetId) as Array<{ course_id: string }>,
+  );
+  addCourseIds(
+    db()
+      .prepare('SELECT id FROM library_courses WHERE cover_asset_id = ?')
+      .all(assetId) as Array<{ id: string }>,
+  );
+
+  for (const courseId of courseIds) {
+    if (studentCanAccessResource(studentId, 'course', courseId)) return true;
+  }
+
+  const directCases = db()
+    .prepare('SELECT id FROM teaching_cases WHERE cover_asset_id = ?')
+    .all(assetId) as Array<{ id: string }>;
+  for (const row of directCases) {
+    if (studentCanAccessResource(studentId, 'case', row.id)) return true;
+  }
+
+  // 案例步骤中的视频块把 assetId 存在 blocks_json 内。先用 LIKE 缩小范围，再递归精确匹配。
+  const stepRows = db()
+    .prepare('SELECT case_id, blocks_json FROM case_steps WHERE blocks_json LIKE ?')
+    .all(`%${assetId}%`) as Array<{ case_id: string; blocks_json: string }>;
+  for (const step of stepRows) {
+    try {
+      if (jsonContainsAsset(JSON.parse(step.blocks_json || '[]'), assetId)
+        && studentCanAccessResource(studentId, 'case', step.case_id)) {
+        return true;
+      }
+    } catch {
+      // 忽略历史脏 JSON，继续检查其它引用。
+    }
+  }
+
+  return false;
+}
 
 export function registerCourseCenterRoutes(ctx: ServerContext): void {
   const { app } = ctx;
@@ -186,6 +307,14 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
         return res.status(404).json({ error: '文件不存在' });
       }
 
+      const mediaSession = (req as unknown as { session?: AccessSession }).session;
+      if (!isCcStaff(mediaSession)) {
+        const studentId = resolveStudentId(mediaSession);
+        if (mediaSession?.role !== 'student' || !studentCanAccessAsset(studentId, assetId)) {
+          return res.status(403).json({ error: '无权访问该课程文件' });
+        }
+      }
+
       let filePath: string | undefined;
       try {
         filePath = (storage as unknown as { localBackend?: { resolveLocalPath(k: string): string } })
@@ -300,7 +429,13 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   });
 
   app.delete('/api/course-center/teacher/courses/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
-    db().prepare('DELETE FROM library_courses WHERE id=?').run(req.params.id);
+    const tx = db().transaction(() => {
+      db()
+        .prepare("DELETE FROM course_class_assignments WHERE resource_type='course' AND resource_id=?")
+        .run(req.params.id);
+      db().prepare('DELETE FROM library_courses WHERE id=?').run(req.params.id);
+    });
+    tx();
     res.json({ success: true });
   });
 
@@ -526,14 +661,166 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   });
 
   app.delete('/api/course-center/teacher/cases/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
-    db().prepare('DELETE FROM teaching_cases WHERE id=?').run(req.params.id);
+    const tx = db().transaction(() => {
+      db()
+        .prepare("DELETE FROM course_class_assignments WHERE resource_type='case' AND resource_id=?")
+        .run(req.params.id);
+      db().prepare('DELETE FROM teaching_cases WHERE id=?').run(req.params.id);
+    });
+    tx();
     res.json({ success: true });
   });
 
   // ════════════════════════════════════════════════════════════
-  // 学生端：浏览已发布内容
+  // 教师端：把课程/案例推送到教学班
   // ════════════════════════════════════════════════════════════
-  app.get('/api/course-center/courses', requireAuth(), (_req, res) => {
+  app.get('/api/course-center/teacher/assignments', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const resourceType = typeof req.query.resourceType === 'string' ? req.query.resourceType : '';
+    const resourceId = typeof req.query.resourceId === 'string' ? req.query.resourceId : '';
+    const classId = typeof req.query.classId === 'string' ? req.query.classId : '';
+
+    const where: string[] = [];
+    const params: unknown[] = [];
+
+    // 课程资源本身全员共享，但推送记录按操作教师隔离；管理员保留全校视图。
+    if (!isAdministrator(session)) {
+      where.push('a.assigned_by = ?');
+      params.push(session.userId || session.username || '');
+    }
+    if (resourceType === 'course' || resourceType === 'case') {
+      where.push('a.resource_type = ?');
+      params.push(resourceType);
+    }
+    if (resourceId) {
+      where.push('a.resource_id = ?');
+      params.push(resourceId);
+    }
+    if (classId) {
+      where.push('a.class_id = ?');
+      params.push(classId);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    const rows = db()
+      .prepare(
+        `SELECT a.id, a.resource_type, a.resource_id, a.class_id, a.assigned_by,
+                a.created_at, a.updated_at,
+                cl.name AS class_name,
+                (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id = a.class_id) AS student_count,
+                u.name AS assigned_by_name,
+                CASE a.resource_type
+                  WHEN 'course' THEN c.title
+                  WHEN 'case' THEN tc.title
+                END AS resource_title,
+                CASE a.resource_type
+                  WHEN 'course' THEN c.cover_asset_id
+                  WHEN 'case' THEN tc.cover_asset_id
+                END AS cover_asset_id,
+                CASE a.resource_type
+                  WHEN 'course' THEN c.status
+                  WHEN 'case' THEN tc.status
+                END AS resource_status,
+                CASE a.resource_type
+                  WHEN 'course' THEN (SELECT COUNT(*) FROM library_lessons l WHERE l.course_id = a.resource_id)
+                  WHEN 'case' THEN (SELECT COUNT(*) FROM case_steps s WHERE s.case_id = a.resource_id)
+                END AS item_count
+           FROM course_class_assignments a
+           LEFT JOIN classes cl ON cl.id = a.class_id
+           LEFT JOIN users u ON u.id = a.assigned_by
+           LEFT JOIN library_courses c ON a.resource_type = 'course' AND c.id = a.resource_id
+           LEFT JOIN teaching_cases tc ON a.resource_type = 'case' AND tc.id = a.resource_id
+           ${whereSql}
+          ORDER BY a.created_at DESC, a.rowid DESC`,
+      )
+      .all(...params);
+    res.json({ assignments: rows });
+  });
+
+  app.post('/api/course-center/teacher/assignments', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const resourceType: CcResourceType = req.body?.resourceType === 'case' ? 'case' : 'course';
+    const resourceId = String(req.body?.resourceId || '').trim();
+    const classId = String(req.body?.classId || '').trim();
+
+    if (!resourceId || !classId) {
+      return res.status(400).json({ error: '请选择课程资源和教学班' });
+    }
+
+    const resource = resourceType === 'course'
+      ? db().prepare('SELECT id,title,status FROM library_courses WHERE id=?').get(resourceId)
+      : db().prepare('SELECT id,title,status FROM teaching_cases WHERE id=?').get(resourceId);
+    if (!resource) return res.status(404).json({ error: '课程资源不存在' });
+    if ((resource as { status?: string }).status !== 'published') {
+      return res.status(400).json({ error: '请先发布该内容，再推送给班级' });
+    }
+
+    const classDecision = authorizeClass(db(), session, classId, 'staff');
+    if (rejectUnless(res, classDecision)) return;
+
+    const existing = db()
+      .prepare(
+        `SELECT id FROM course_class_assignments
+          WHERE resource_type=? AND resource_id=? AND class_id=?`,
+      )
+      .get(resourceType, resourceId, classId) as { id: string } | undefined;
+    if (existing) {
+      return res.json({ success: true, id: existing.id, duplicated: true });
+    }
+
+    const id = uid('cca');
+    const ts = nowIso();
+    db()
+      .prepare(
+        `INSERT INTO course_class_assignments
+           (id,resource_type,resource_id,class_id,assigned_by,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?)`,
+      )
+      .run(id, resourceType, resourceId, classId, session.userId || session.username || null, ts, ts);
+    res.json({ success: true, id });
+  });
+
+  app.delete('/api/course-center/teacher/assignments/:id', requireAuth(...TEACHER_ROLES), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const row = db()
+      .prepare('SELECT class_id FROM course_class_assignments WHERE id=?')
+      .get(req.params.id) as { class_id: string } | undefined;
+    if (!row) return res.status(404).json({ error: '推送记录不存在' });
+
+    const decision = authorizeClass(db(), session, row.class_id, 'staff');
+    if (rejectUnless(res, decision)) return;
+
+    db().prepare('DELETE FROM course_class_assignments WHERE id=?').run(req.params.id);
+    res.json({ success: true });
+  });
+
+  // ════════════════════════════════════════════════════════════
+  // 学生端：仅浏览本班被推送的已发布内容
+  // ════════════════════════════════════════════════════════════
+  app.get('/api/course-center/courses', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const studentId = resolveStudentId(session);
+
+    if (session?.role === 'student') {
+      const courses = db()
+        .prepare(
+          `SELECT c.id,c.title,c.subtitle,c.category,c.summary,c.cover_asset_id,c.updated_at,
+                  (SELECT COUNT(*) FROM library_lessons l WHERE l.course_id=c.id) AS lesson_count,
+                  GROUP_CONCAT(DISTINCT cl.name) AS class_names,
+                  MAX(a.created_at) AS assigned_at
+             FROM library_courses c
+             JOIN course_class_assignments a
+               ON a.resource_type='course' AND a.resource_id=c.id
+             JOIN classes cl ON cl.id=a.class_id
+             JOIN class_students cs ON cs.class_id=a.class_id AND cs.student_id=?
+            WHERE c.status='published'
+            GROUP BY c.id
+            ORDER BY assigned_at DESC, c.updated_at DESC`,
+        )
+        .all(studentId);
+      return res.json({ courses });
+    }
+
     const courses = db()
       .prepare(
         `SELECT c.id,c.title,c.subtitle,c.category,c.summary,c.cover_asset_id,c.updated_at,
@@ -546,6 +833,15 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   });
 
   app.get('/api/course-center/courses/:id', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const studentId = resolveStudentId(session);
+    if (
+      session?.role === 'student'
+      && !studentCanAccessResource(studentId, 'course', req.params.id)
+    ) {
+      return res.status(404).json({ error: '课程不存在或未推送到你的班级' });
+    }
+
     const course = db()
       .prepare("SELECT * FROM library_courses WHERE id=? AND status='published'")
       .get(req.params.id);
@@ -560,7 +856,31 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
     res.json({ course, lessons, manuals });
   });
 
-  app.get('/api/course-center/cases', requireAuth(), (_req, res) => {
+  app.get('/api/course-center/cases', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const studentId = resolveStudentId(session);
+
+    if (session?.role === 'student') {
+      const cases = db()
+        .prepare(
+          `SELECT c.id,c.title,c.category,c.summary,c.cover_asset_id,c.tags,c.updated_at,
+                  (SELECT COUNT(*) FROM case_steps s WHERE s.case_id=c.id) AS step_count,
+                  GROUP_CONCAT(DISTINCT cl.name) AS class_names,
+                  MAX(a.created_at) AS assigned_at
+             FROM teaching_cases c
+             JOIN course_class_assignments a
+               ON a.resource_type='case' AND a.resource_id=c.id
+             JOIN classes cl ON cl.id=a.class_id
+             JOIN class_students cs ON cs.class_id=a.class_id AND cs.student_id=?
+            WHERE c.status='published'
+            GROUP BY c.id
+            ORDER BY assigned_at DESC, c.updated_at DESC`,
+        )
+        .all(studentId)
+        .map((r: any) => ({ ...r, tags: parseJsonArray(r.tags) }));
+      return res.json({ cases });
+    }
+
     const cases = db()
       .prepare(
         `SELECT c.id,c.title,c.category,c.summary,c.cover_asset_id,c.tags,c.updated_at,
@@ -574,6 +894,15 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   });
 
   app.get('/api/course-center/cases/:id', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session: AccessSession }).session;
+    const studentId = resolveStudentId(session);
+    if (
+      session?.role === 'student'
+      && !studentCanAccessResource(studentId, 'case', req.params.id)
+    ) {
+      return res.status(404).json({ error: '案例不存在或未推送到你的班级' });
+    }
+
     const row = db()
       .prepare("SELECT * FROM teaching_cases WHERE id=? AND status='published'")
       .get(req.params.id) as Record<string, unknown> | undefined;
@@ -587,6 +916,13 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
 
   // ── 课时进度 ────────────────────────────────────────────────
   app.get('/api/course-center/progress/course/:id', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session?: AccessSession }).session;
+    if (session?.role === 'student') {
+      const studentId = resolveStudentId(session);
+      if (!studentCanAccessResource(studentId, 'course', req.params.id)) {
+        return res.status(404).json({ error: '课程不存在或未推送到你的班级' });
+      }
+    }
     const studentId = sessionUserId(req);
     const rows = db()
       .prepare(
@@ -602,9 +938,16 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   });
 
   app.post('/api/course-center/progress/lesson', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session?: AccessSession }).session;
     const studentId = sessionUserId(req);
     const { lessonId, positionSec, completed } = req.body || {};
     if (!lessonId) return res.status(400).json({ error: 'lessonId 必填' });
+    if (
+      session?.role === 'student'
+      && !studentCanAccessCourseLesson(resolveStudentId(session), String(lessonId))
+    ) {
+      return res.status(404).json({ error: '课时不存在或未推送到你的班级' });
+    }
     const existing = db()
       .prepare('SELECT id, completed FROM course_lesson_progress WHERE student_id=? AND lesson_id=?')
       .get(studentId, lessonId) as { id: string; completed: number } | undefined;
@@ -632,6 +975,13 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
 
   // ── 案例进度 ────────────────────────────────────────────────
   app.get('/api/course-center/cases/:id/progress', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session?: AccessSession }).session;
+    if (
+      session?.role === 'student'
+      && !studentCanAccessResource(resolveStudentId(session), 'case', req.params.id)
+    ) {
+      return res.status(404).json({ error: '案例不存在或未推送到你的班级' });
+    }
     const studentId = sessionUserId(req);
     const row = db()
       .prepare('SELECT * FROM case_progress WHERE student_id=? AND case_id=?')
@@ -651,6 +1001,13 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   });
 
   app.post('/api/course-center/cases/:id/progress', requireAuth(), (req, res) => {
+    const session = (req as unknown as { session?: AccessSession }).session;
+    if (
+      session?.role === 'student'
+      && !studentCanAccessResource(resolveStudentId(session), 'case', req.params.id)
+    ) {
+      return res.status(404).json({ error: '案例不存在或未推送到你的班级' });
+    }
     const studentId = sessionUserId(req);
     const caseId = req.params.id;
     const b = req.body || {};

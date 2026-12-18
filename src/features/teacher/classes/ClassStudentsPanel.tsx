@@ -26,6 +26,7 @@ import { useOptionalPluginHost } from '../../../plugin-host/plugin-host-context'
 import { StudentPrivateNotesEditor } from '../../../components/StudentPrivateNotesEditor';
 import { parseCSV } from '../../../utils/pluginParsers.js';
 import { toClassRosterSummary, toStudentRosterSummary } from './rosterProjection';
+import { TemplateSplitButton } from './TemplateSplitButton';
 import type { ClassType, StudentType, StudentProgressType, Lesson } from '../../../types/app';
 
 // IKYOXD：值域拓宽为开放字符串 —— 插件可贡献自定义过滤维度（student.roster.filter）
@@ -408,16 +409,18 @@ export function ClassStudentsPanel({
             }}
           />
 
-          <button
-            onClick={() => {
+          <TemplateSplitButton
+            lang={lang}
+            tone="emerald"
+            templateType="student"
+            icon={<Upload size={10} />}
+            label={lang === 'zh' ? 'CSV 批量加入' : 'CSV Bulk Enroll'}
+            mainTitle={lang === 'zh' ? '通过 CSV 批量加入学生' : 'Bulk Enroll via CSV file'}
+            arrowLabel={lang === 'zh' ? '下载独立学生模板' : 'Download student template'}
+            onMainClick={() => {
               document.getElementById(`bulk-enroll-csv-${cls.id}`)?.click();
             }}
-            className="text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs px-2 py-1 rounded shadow-sm font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-            title={lang === 'zh' ? '通过 CSV 批量加入学生' : 'Bulk Enroll via CSV file'}
-          >
-            <Upload size={10} />
-            {lang === 'zh' ? 'CSV 批量加入' : 'CSV Bulk Enroll'}
-          </button>
+          />
 
           {/* 插件学生来源扩展（二维码自助报到 / 名单 OCR / 第三方学籍同步） */}
           <ExtensionPointRenderer

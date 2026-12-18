@@ -12,6 +12,9 @@ export function AiupResourcesPage() {
   return (
     <div className="aiup-page">
       <div className="aiup-page-stack">
+        <div className="aiup-page-title-row">
+          <h1 className="aiup-page-title">课程资源</h1>
+        </div>
         <TeacherCourseCenter />
       </div>
     </div>

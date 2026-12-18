@@ -20,30 +20,40 @@ describe('LoginPage autofill attributes', () => {
     vi.clearAllMocks();
   });
 
-  it('sets username and current-password autocomplete attributes on teacher sign-in form', () => {
+  it('sets username and current-password autocomplete attributes on the unified sign-in form', () => {
     render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
 
-    const usernameInput = screen.getByLabelText(/Staff Username/i) as HTMLInputElement;
-    const passwordInput = screen.getByLabelText(/Access Password/i) as HTMLInputElement;
+    const accountInput = screen.getByLabelText(/^Account$/i) as HTMLInputElement;
+    const passwordInput = screen.getByLabelText(/^Password$/i) as HTMLInputElement;
 
-    expect(usernameInput.getAttribute('autocomplete')).toBe('username');
-    expect(usernameInput.getAttribute('spellcheck')).toBe('false');
+    expect(accountInput.getAttribute('autocomplete')).toBe('username');
+    expect(accountInput.getAttribute('spellcheck')).toBe('false');
     expect(passwordInput.getAttribute('autocomplete')).toBe('current-password');
     expect(passwordInput.type).toBe('password');
   });
 
-  it('sets username and current-password autocomplete attributes on student sign-in form', () => {
-    render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
+  it('submits one unified login request and returns the server session', async () => {
+    const onLoginSuccess = vi.fn();
+    const fetchMock = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/auth/login' && init?.method === 'POST') {
+        return {
+          ok: true,
+          json: async () => ({ session: { role: 'teacher', userId: 'u1' } }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
 
-    fireEvent.click(screen.getByRole('button', { name: /Student Self-Service/i }));
+    render(<LoginPage onLoginSuccess={onLoginSuccess} lang="zh" />);
+    fireEvent.change(screen.getByLabelText(/^账号$/), { target: { value: 'demo_teacher' } });
+    fireEvent.change(screen.getByLabelText(/^密码$/), { target: { value: 'Demo@2026' } });
+    fireEvent.click(screen.getByRole('button', { name: /^登录$/ }));
 
-    const accessKeyInput = screen.getByLabelText(/Student Access Key/i) as HTMLInputElement;
-    const passwordInput = screen.getByLabelText(/Personal Password/i) as HTMLInputElement;
-
-    expect(accessKeyInput.getAttribute('autocomplete')).toBe('username');
-    expect(accessKeyInput.getAttribute('spellcheck')).toBe('false');
-    expect(passwordInput.getAttribute('autocomplete')).toBe('current-password');
-    expect(passwordInput.type).toBe('password');
+    await vi.waitFor(() => expect(onLoginSuccess).toHaveBeenCalledTimes(1));
+    const loginCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/auth/login'));
+    expect(loginCall?.[1]?.body).toContain('"entrance":"unified"');
+    expect(loginCall?.[1]?.body).toContain('"account":"demo_teacher"');
   });
 
   it('renders site logo with explicit dimensions and high fetchpriority for LCP', async () => {
@@ -62,79 +72,16 @@ describe('LoginPage autofill attributes', () => {
 
     render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
     const logo = (await screen.findByAltText('OpenLearn V2')) as HTMLImageElement;
-    expect(logo.getAttribute('width')).toBe('64');
-    expect(logo.getAttribute('height')).toBe('64');
+    expect(logo.getAttribute('width')).toBe('52');
+    expect(logo.getAttribute('height')).toBe('52');
     expect(logo.getAttribute('fetchpriority')).toBe('high');
   });
 
-  it('displays the runtime version from /health instead of hardcoded V2.0', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockImplementation(async (url: string) => {
-        if (url === '/health') {
-          return {
-            ok: true,
-            json: async () => ({ status: 'ok', uptime: 12, version: '0.7.15' }),
-          };
-        }
-        return { ok: true, json: async () => ({ items: [] }) };
-      }),
-    );
-
+  it('does not render the login version badge or build commit', () => {
     render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
-    const badge = await screen.findByTestId('login-version-badge');
-    expect(badge.textContent).toBe('v0.7.15');
-    expect(screen.queryByText('V2.0')).toBeNull();
-  });
 
-  it('falls back to build-time __APP_VERSION__ when /health fails, and prefers /health when it succeeds', async () => {
-    const g = globalThis as Record<string, unknown>;
-    const prevVersion = g.__APP_VERSION__;
-    g.__APP_VERSION__ = '0.7.14';
-
-    try {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockImplementation(async (url: string) => {
-          if (url === '/health') {
-            return { ok: false, status: 503, json: async () => ({}) };
-          }
-          return { ok: true, json: async () => ({ items: [] }) };
-        }),
-      );
-
-      const { unmount } = render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
-      expect(screen.getByTestId('login-version-badge').textContent).toBe('v0.7.14');
-      unmount();
-
-      vi.stubGlobal(
-        'fetch',
-        vi.fn().mockImplementation(async (url: string) => {
-          if (url === '/health') {
-            return {
-              ok: true,
-              json: async () => ({ status: 'ok', uptime: 3, version: '0.7.15' }),
-            };
-          }
-          return { ok: true, json: async () => ({ items: [] }) };
-        }),
-      );
-
-      render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
-      expect((await screen.findByText('v0.7.15')).getAttribute('data-testid')).toBe('login-version-badge');
-    } finally {
-      if (prevVersion === undefined) {
-        delete g.__APP_VERSION__;
-      } else {
-        g.__APP_VERSION__ = prevVersion;
-      }
-    }
-  });
-
-  it('omits version badge rather than showing stale V2.0 when no version source is available', () => {
-    render(<LoginPage onLoginSuccess={vi.fn()} lang="en" />);
-    expect(screen.queryByText('V2.0')).toBeNull();
     expect(screen.queryByTestId('login-version-badge')).toBeNull();
+    expect(screen.queryByTestId('login-build-commit')).toBeNull();
   });
 
   it('does not fetch protected /api/students endpoint on mount', () => {
@@ -165,7 +112,6 @@ describe('LoginPage autofill attributes', () => {
     );
 
     render(<LoginPage onLoginSuccess={vi.fn()} lang="zh" />);
-    fireEvent.click(screen.getByRole('button', { name: /学生自助端/i }));
 
     await vi.waitFor(() => {
       expect(screen.queryByRole('button', { name: /忘记学号/i })).toBeNull();
@@ -213,7 +159,6 @@ describe('LoginPage autofill attributes', () => {
     );
 
     render(<LoginPage onLoginSuccess={vi.fn()} lang="zh" />);
-    fireEvent.click(screen.getByRole('button', { name: /学生自助端/i }));
 
     const triggerBtn = await screen.findByRole('button', { name: /忘记学号/i });
     fireEvent.click(triggerBtn);
@@ -243,9 +188,9 @@ describe('LoginPage autofill attributes', () => {
     const useButtons = screen.getAllByRole('button', { name: /使用此学号/i });
     fireEvent.click(useButtons[0]);
 
-    const accessKeyInput = screen.getByLabelText(/学号 \/ Student ID/i) as HTMLInputElement;
-    expect(accessKeyInput.value).toBe('20260101');
-    const passwordInput = screen.getByLabelText(/个人密码 \/ 临时班级密码/i);
+    const accountInput = screen.getByLabelText(/^账号$/i) as HTMLInputElement;
+    expect(accountInput.value).toBe('20260101');
+    const passwordInput = screen.getByLabelText(/^密码$/i);
     expect(document.activeElement).toBe(passwordInput);
   });
 

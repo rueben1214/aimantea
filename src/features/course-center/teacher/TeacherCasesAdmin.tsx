@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ccApi, mediaUrl } from '../api';
 import { UploadButton, useCcToast, CcToast, StatusBadge } from './shared';
 import TeacherPreview from './TeacherPreview';
+import AssignResourceDialog, { type AssignResourceTarget } from './AssignResourceDialog';
+import CreateTitleDialog from './CreateTitleDialog';
 
 type CaseItem = any;
 type Step = { id?: string; title: string; blocks: any[] };
@@ -20,11 +22,15 @@ function newBlock(type: string): any {
   }
 }
 
-export default function TeacherCasesAdmin() {
+export default function TeacherCasesAdmin({ initialEditingId = null }: { initialEditingId?: string | null }) {
   const [cases, setCases] = useState<CaseItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(initialEditingId);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [pushTarget, setPushTarget] = useState<AssignResourceTarget | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [toast, showToast] = useCcToast();
 
   const load = useCallback(async () => {
@@ -39,12 +45,19 @@ export default function TeacherCasesAdmin() {
 
   useEffect(() => { load(); }, [load]);
 
-  const createCase = async () => {
-    const title = window.prompt('新案例标题（如：品牌广告片实战）');
-    if (!title?.trim()) return;
-    const d = await ccApi.post('/teacher/cases', { title: title.trim() });
-    await load();
-    setEditingId(d.id);
+  const createCase = async (title: string) => {
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const d = await ccApi.post('/teacher/cases', { title });
+      await load();
+      setCreateOpen(false);
+      setEditingId(d.id);
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : '创建失败');
+    } finally {
+      setCreating(false);
+    }
   };
 
   if (editingId) return <CaseEditor caseId={editingId} onBack={() => { setEditingId(null); load(); }} />;
@@ -58,7 +71,7 @@ export default function TeacherCasesAdmin() {
             按步骤编排实战教学：讲解、提示词、交付清单、测验与演示视频，学生逐步完成。
           </div>
         </div>
-        <button className="cc-btn cc-btn-primary" onClick={createCase}>+ 新建案例</button>
+        <button className="cc-btn cc-btn-primary" onClick={() => { setCreateError(null); setCreateOpen(true); }}>+ 新建案例</button>
       </div>
       {loading ? (
         <div className="cc-empty">加载中…</div>
@@ -82,6 +95,14 @@ export default function TeacherCasesAdmin() {
                 <div className="cc-card-actions">
                   <button className="cc-btn cc-btn-sm" onClick={() => setPreviewId(c.id)}>查看</button>
                   <button className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => setEditingId(c.id)}>编排步骤</button>
+                  <button
+                    className="cc-btn cc-btn-sm"
+                    disabled={c.status !== 'published'}
+                    title={c.status !== 'published' ? '发布后可推送给班级' : '推送到教学班'}
+                    onClick={() => setPushTarget({ type: 'case', id: c.id, title: c.title })}
+                  >
+                    推送
+                  </button>
                   <button className="cc-btn cc-btn-sm cc-btn-danger" onClick={async () => {
                     if (!window.confirm(`删除案例「${c.title}」？`)) return;
                     await ccApi.del(`/teacher/cases/${c.id}`);
@@ -96,6 +117,23 @@ export default function TeacherCasesAdmin() {
       {previewId && (
         <TeacherPreview kind="case" id={previewId} onClose={() => setPreviewId(null)} />
       )}
+      <AssignResourceDialog
+        open={Boolean(pushTarget)}
+        fixedResource={pushTarget}
+        onClose={() => setPushTarget(null)}
+        onAssigned={() => showToast('已推送到班级')}
+      />
+      <CreateTitleDialog
+        open={createOpen}
+        title="新建项目案例"
+        label="案例标题"
+        placeholder="例如：品牌广告片实战"
+        confirmText="创建并编排"
+        busy={creating}
+        error={createError}
+        onClose={() => { if (!creating) setCreateOpen(false); }}
+        onSubmit={createCase}
+      />
       <CcToast msg={toast} />
     </div>
   );

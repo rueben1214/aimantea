@@ -304,7 +304,9 @@ export function useResourceLibrary(deps: {
     downloadCSVTemplateService(type, lang);
   };
 
-  const handleImportFile = async (file: File) => {
+  const handleImportFile = async (
+    file: File,
+  ): Promise<{ success: boolean; message: string }> => {
     setIsImporting(true);
     setImportError(null);
     setImportSuccess(null);
@@ -315,8 +317,11 @@ export function useResourceLibrary(deps: {
         fetchStudents,
       });
       setImportSuccess(res.message);
+      return { success: true, message: res.message };
     } catch (err: any) {
-      setImportError(err.message || String(err));
+      const message = err.message || String(err);
+      setImportError(message);
+      return { success: false, message };
     } finally {
       setIsImporting(false);
     }

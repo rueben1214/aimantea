@@ -61,7 +61,7 @@ export interface AppModalsProps {
   // Import Modal
   showImportModal?: boolean;
   setShowImportModal?: (v: boolean) => void;
-  handleImportFile?: (file: File) => Promise<void> | void;
+  handleImportFile?: (file: File) => Promise<unknown> | unknown;
   importError?: string | null;
   importSuccess?: string | null;
   isImporting?: boolean;
