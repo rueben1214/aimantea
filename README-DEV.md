@@ -232,12 +232,9 @@ git push origin main              # 仅当 main 需要与上游对齐时
 
 ## 九、安全红线
 
-1. **不许把二开代码推到 gitee**。`upstream` 只拉不推。
+1. **不配置 Gitee `upstream`，也不向 Gitee 推送二开代码**。
 2. **`.env` 与数据库不进仓库**。`.gitignore` 已覆盖 `*.env*`、`*.db`、`*.sqlite`、`storage/`、`uploads/`。
-3. **确认仓库的自动同步工作流已关闭**。
-   仓库自带 `sync-gitee-mirror.yml`（GitHub → Gitee 单向快进）与 `sync-github-from-gitee.yml`。
-   前者如果配置了 `GITEE_TOKEN` Secret 并保持启用，会把二开的 `main` 自动快进推送到**公开的 gitee 仓库**。
-   处置方式：到 `aiiama-saas` 的 Settings → Secrets 确认是否有 `GITEE_TOKEN`；如存在，则在 Actions 页面禁用对应工作流。
+3. **Gitee 自动同步工作流已从当前版本移除**。如 GitHub 仓库 Secrets 中仍保留 `GITEE_TOKEN` 或 `GITEE_USERNAME`，可在 Settings → Secrets and variables → Actions 中删除。
 4. **不要提交大文件**。单文件超过 50MB 会让仓库永久变重（Git 历史无法轻易瘦身）。
 
 ---

@@ -137,9 +137,8 @@ All AI coding agents (including Antigravity, CodeBuddy, Cursor, Claude Code, Cop
 >
 > - **一切 Issue / PR / 合并只在 Gitee 完成**：命令行统一用 `gitee` CLI（`gitee issue create` / `gitee pr create` / `gitee pr merge`），不再使用 `gh`。
 > - 本地克隆的 `origin` 即 Gitee：`git fetch origin` / `git push origin <branch>`；主干跟踪 `origin/main`。
-> - **Issue / PR 仍只开在 Gitee**：Agent 不在 GitHub 开 Issue / PR，也不向 GitHub 推功能分支。`main` 由两条只快进的 Actions 对齐（SHA 相同则空操作，历史分叉则两边都停），说明见 `docs/ops/gitee-github-main-sync.md`。不要启用 Gitee 仓库设置里的「镜像推送」。
+> - **Issue / PR 仍只开在 Gitee**：Agent 不在 GitHub 开 Issue / PR，也不向 GitHub 推功能分支。不要启用 Gitee 仓库设置里的「镜像推送」。
 > - Issue / PR 编号沿用 Gitee 形式：Issue 为 `I...` 字符串、PR 为 `!N` 整数。
-> - **Issue / PR 模板**：`.gitee/ISSUE_TEMPLATE/`（缺陷报告 / 功能建议，Gitee 原生 YAML 表单）与 `.gitee/PULL_REQUEST_TEMPLATE.zh-CN.md`（PR 正文骨架）；新开单、新提 PR 直接用模板。
 >
 > ⚠️ **CI 现状（合并前必读）**：Gitee 侧合并**不会**触发 GitHub Actions，Gitee 不执行 `.github/workflows` 下的工作流。已接入的 Gitee Go 流水线（`.workflow/`，PR 与 `main` 直推双触发）只覆盖**文档一致性**（`scripts/check-docs-toctree.py` + `audit-tools/run.sh` + Node 步骤的 `scripts/check-doc-version.mjs`）——托管 runner 装不了 `sphinx>=9`，完整文档构建仍由 Read the Docs（`fail_on_warning`）与本地承担。因此**合并前的本地全套质量门禁（第 3 节）仍是完整构建、类型与测试的唯一防线**，缺一不可；不要因为「反正有 CI 跑」而跳过本地门禁。
 
@@ -182,7 +181,7 @@ All AI coding agents (including Antigravity, CodeBuddy, Cursor, Claude Code, Cop
 
 - **严禁擅自合并**：AI Agent **绝对不得自主合并（Merge）任何 Pull Request**。所有 PR 的合并必须等待人类开发者/维护者的明确授权指令（如「确认合并」、「合并这个 PR」）。
 - **合并策略**：在获得人类明确授权后，推荐采用 Squash Merge 方式合并入 `main`（`gitee pr merge <pr-number> --method squash --delete-branch`），保持主干历史线性清晰。
-- **双闸门禁（审查 + 测试）**：Gitee 仓库开启了审查与测试两道合并闸，未通过时 `gitee pr merge` 只回一句 405（两道闸的文案不同，可据此判断卡在哪）。完整命令序列、CLI 误报陷阱（`HTTP 200: … 已成功合并` 实际是成功、`--delete-branch` 在误报路径上不执行）与「为什么不把闸门自动化」见 [`docs/ops/gitee-pr-merge-gates.md`](docs/ops/gitee-pr-merge-gates.md)。**授权规则不因闸门存在而放宽**：置位 `force` 属于管理员能力，仍需人类指令。
+- **双闸门禁（审查 + 测试）**：Gitee 仓库开启了审查与测试两道合并闸，未通过时 `gitee pr merge` 只回一句 405（两道闸的文案不同，可据此判断卡在哪）。**授权规则不因闸门存在而放宽**：置位 `force` 属于管理员能力，仍需人类指令。
 - **分支生命周期闭环**：合并完成后，切回本地 `main` 分支，执行 `git pull` 对齐最新代码，并清理已合入的本地及远程临时分支。注意 `--delete-branch` 在 CLI 的「已成功合并」误报路径上不会执行，需要手动 `git push origin --delete <branch>` 兜底。
 
 ## Release & CHANGELOG Workflow

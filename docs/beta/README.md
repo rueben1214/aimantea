@@ -12,12 +12,6 @@
 | [隐私与学生数据说明（草稿）](privacy.md)  | 学校、法务、运维           | 草稿。标出必须由学校或法务确认的句子     |
 | [公测运营手册](operations.md)             | 运维                       | 上线前检查、监控看什么、停服后怎么恢复   |
 
-仓库里的 Issue 表单：
-
-- `.gitee/ISSUE_TEMPLATE/bug_report.yml`
-- `.gitee/ISSUE_TEMPLATE/feature_request.yml`
-- `.gitee/ISSUE_TEMPLATE/config.yml`
-
 ## 清单里还没做完的
 
 仓库和演练已经具备的，不在这里重复。下面这些还不能打勾。完整对照表在生产指南 4.1 节。
