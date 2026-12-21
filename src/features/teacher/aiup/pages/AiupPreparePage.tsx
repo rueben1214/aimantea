@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Search, ArrowRight, Info, Users } from 'lucide-react';
+import { Search, ArrowRight, Info, Users, Plus } from 'lucide-react';
 import { useAppData } from '../../../../context/AppDataContext';
 import { AiupDrawer } from '../AiupDrawer';
 import { ccApi } from '../../../course-center/api';
-import { requestCourseEditor } from '../../../course-center/navigation';
+import AssignResourceDialog from '../../../course-center/teacher/AssignResourceDialog';
+import TeacherPreview from '../../../course-center/teacher/TeacherPreview';
 
 type ResourceType = 'course' | 'case';
 
@@ -60,6 +61,8 @@ export function AiupPreparePage() {
   const [activeGroup, setActiveGroup] = useState<ResourceGroup | null>(null);
   const [checkedClassIds, setCheckedClassIds] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [preview, setPreview] = useState<{ type: ResourceType; id: string } | null>(null);
 
   const loadAssignments = useCallback(async (): Promise<AssignmentRow[]> => {
     setLoading(true);
@@ -167,10 +170,9 @@ export function AiupPreparePage() {
     });
   };
 
-  const openResourceEditor = (group: ResourceGroup) => {
+  const openStudentPreview = (group: ResourceGroup) => {
     if (!group.resourceId || group.title === '内容已删除') return;
-    requestCourseEditor(group.resourceType, group.resourceId);
-    setTeacherTab('resources');
+    setPreview({ type: group.resourceType, id: group.resourceId });
   };
 
   const drawerClassOptions = useMemo(() => {
@@ -272,10 +274,20 @@ export function AiupPreparePage() {
       <div className="aiup-page-stack">
         <div className="aiup-page-title-row">
           <h1 className="aiup-page-title">开课备课</h1>
-          <button type="button" className="aiup-btn aiup-btn-secondary" onClick={() => setTeacherTab('resources')}>
-            查看课程资源
-            <ArrowRight size={14} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              className="aiup-btn aiup-btn-secondary"
+              onClick={() => setAssignOpen(true)}
+            >
+              <Plus size={15} />
+              开设课程
+            </button>
+            <button type="button" className="aiup-btn aiup-btn-secondary" onClick={() => setTeacherTab('resources')}>
+              查看课程资源
+              <ArrowRight size={14} />
+            </button>
+          </div>
         </div>
 
         <div className="aiup-statgrid" style={{ gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
@@ -374,7 +386,7 @@ export function AiupPreparePage() {
                           className="aiup-btn aiup-btn-link"
                           style={{ paddingLeft: 0 }}
                           disabled={deleted}
-                          onClick={() => openResourceEditor(group)}
+                          onClick={() => openStudentPreview(group)}
                         >
                           查看课程内容
                         </button>
@@ -477,6 +489,22 @@ export function AiupPreparePage() {
           <span>最近更新：{activeGroup?.assignments[0] ? formatTime(activeGroup.assignments[0].created_at) : '—'}</span>
         </div>
       </AiupDrawer>
+
+      <AssignResourceDialog
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        onAssigned={() => {
+          void loadAssignments();
+        }}
+      />
+
+      {preview && (
+        <TeacherPreview
+          kind={preview.type}
+          id={preview.id}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </div>
   );
 }

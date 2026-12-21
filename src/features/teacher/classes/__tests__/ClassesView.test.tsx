@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import { ClassesView } from '../ClassesView';
 import { AppDataProvider } from '../../../../context/AppDataContext';
 import { translations } from '../../../../i18n';
@@ -156,5 +156,26 @@ describe('ClassesView', () => {
       </AppDataProvider>,
     );
     expect(screen.getByText('批量管理')).toBeTruthy();
+  });
+
+  it('scoped mode hides the multi-class toolbar and loads only the target class', async () => {
+    const props = makeProps();
+    render(
+      <AppDataProvider value={props as any}>
+        <ClassesView scopedClassId="c1" />
+      </AppDataProvider>,
+    );
+
+    expect(screen.getByTestId('scoped-class-workspace')).toBeTruthy();
+    expect(screen.queryByText('批量管理')).toBeNull();
+    expect(screen.queryByText('导出考勤')).toBeNull();
+
+    await waitFor(() => {
+      expect(props.setExpandedClassId).toHaveBeenCalledWith('c1');
+      expect(props.fetchClassStudents).toHaveBeenCalledWith('c1');
+      expect(props.fetchClassProgress).toHaveBeenCalledWith('c1');
+      expect(props.fetchClassDashboard).toHaveBeenCalledWith('c1');
+      expect(props.fetchClassSchedules).toHaveBeenCalledWith('c1');
+    });
   });
 });

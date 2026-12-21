@@ -133,7 +133,7 @@ describe('Roster routes integration & permission mesh (D1b)', () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          name: '高一3班',
+          name: `高一3班-${Date.now()}`,
           description: '高一信息科技实验班',
         }),
       });
@@ -144,6 +144,95 @@ describe('Roster routes integration & permission mesh (D1b)', () => {
 
       // 清理该班级
       kernelContainer.db.prepare('DELETE FROM classes WHERE id = ?').run(json.id);
+    });
+
+    it('管理员建班必须指定有效负责老师，并在列表返回老师信息', async () => {
+      const missingOwner = await fetch(`${baseUrl}/api/classes`, {
+        method: 'POST',
+        headers: {
+          ...cookie(adminToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: `缺少老师-${Date.now()}` }),
+      });
+      expect(missingOwner.status).toBe(400);
+
+      const invalidOwner = await fetch(`${baseUrl}/api/classes`, {
+        method: 'POST',
+        headers: {
+          ...cookie(adminToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: `无效老师-${Date.now()}`,
+          owner_user_id: 'usr-not-exists',
+        }),
+      });
+      expect(invalidOwner.status).toBe(400);
+
+      const className = `管理员分配班-${Date.now()}`;
+      const createRes = await fetch(`${baseUrl}/api/classes`, {
+        method: 'POST',
+        headers: {
+          ...cookie(adminToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: className, owner_user_id: teacherId }),
+      });
+      expect(createRes.status).toBe(200);
+      const created = await createRes.json();
+      expect(created.success).toBe(true);
+
+      try {
+        const adminListRes = await fetch(`${baseUrl}/api/classes?page=1&pageSize=1000`, {
+          headers: cookie(adminToken),
+        });
+        const adminList = await adminListRes.json();
+        const adminRow = adminList.data.find((item: any) => item.id === created.id);
+        expect(adminRow).toMatchObject({
+          name: className,
+          owner_user_id: teacherId,
+          owner_name: '花名册教师',
+          owner_username: 'roster_teacher',
+        });
+
+        const teacherListRes = await fetch(`${baseUrl}/api/classes?page=1&pageSize=1000`, {
+          headers: cookie(teacherToken),
+        });
+        const teacherList = await teacherListRes.json();
+        expect(teacherList.data.some((item: any) => item.id === created.id)).toBe(true);
+      } finally {
+        kernelContainer.db.prepare('DELETE FROM classes WHERE id = ?').run(created.id);
+      }
+    });
+
+    it('负责教师删除班级时同步清理课程推送关系', async () => {
+      const db = kernelContainer.db;
+      const classId = 'test-roster-delete-class';
+      const assignmentId = 'cca-test-delete-class';
+      const now = Date.now();
+
+      db.prepare('DELETE FROM course_class_assignments WHERE class_id = ?').run(classId);
+      db.prepare('DELETE FROM classes WHERE id = ?').run(classId);
+      db.prepare(
+        'INSERT INTO classes (id, name, description, owner_user_id, created_at) VALUES (?, ?, ?, ?, ?)',
+      ).run(classId, '待删除班级', '删除链路测试', teacherId, now);
+      db.prepare(
+        `INSERT INTO course_class_assignments
+          (id, resource_type, resource_id, class_id, assigned_by, created_at, updated_at)
+         VALUES (?, 'course', 'course-delete-test', ?, ?, ?, ?)`,
+      ).run(assignmentId, classId, adminId, new Date(now).toISOString(), new Date(now).toISOString());
+
+      const res = await fetch(`${baseUrl}/api/classes/${classId}`, {
+        method: 'DELETE',
+        headers: cookie(teacherToken),
+      });
+
+      expect(res.status).toBe(200);
+      expect(db.prepare('SELECT id FROM classes WHERE id = ?').get(classId)).toBeUndefined();
+      expect(
+        db.prepare('SELECT id FROM course_class_assignments WHERE id = ?').get(assignmentId),
+      ).toBeUndefined();
     });
   });
 
@@ -198,6 +287,50 @@ describe('Roster routes integration & permission mesh (D1b)', () => {
         body: JSON.stringify({ studentId: createdStudentId }),
       });
       expect(linkRes.status).toBe(200);
+    });
+
+    it('教师可通过学号把已有学生加入班级，重复加入保持幂等', async () => {
+      const payload = { studentId: 'STU_ALICE_001' };
+
+      const firstRes = await fetch(`${baseUrl}/api/classes/${ownedClassId}/students`, {
+        method: 'POST',
+        headers: {
+          ...cookie(teacherToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      const firstJson = await firstRes.json();
+      expect(firstRes.status).toBe(200);
+      expect(firstJson.status).toBe('enrolled_existing');
+      expect(firstJson.student).toMatchObject({ id: studentId, name: '爱丽丝' });
+
+      const secondRes = await fetch(`${baseUrl}/api/classes/${ownedClassId}/students`, {
+        method: 'POST',
+        headers: {
+          ...cookie(teacherToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+      const secondJson = await secondRes.json();
+      expect(secondRes.status).toBe(200);
+      expect(secondJson.status).toBe('already_enrolled');
+
+      const enrolledCount = kernelContainer.db
+        .prepare('SELECT COUNT(*) AS count FROM class_students WHERE class_id = ? AND student_id = ?')
+        .get(ownedClassId, studentId) as { count: number };
+      expect(enrolledCount.count).toBe(1);
+
+      const missingRes = await fetch(`${baseUrl}/api/classes/${ownedClassId}/students`, {
+        method: 'POST',
+        headers: {
+          ...cookie(teacherToken),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ studentId: 'NOT_EXIST_NUMBER' }),
+      });
+      expect(missingRes.status).toBe(404);
     });
 
     it('学生角色禁止修改其他学生的信息（IDOR 越权拦截 403）', async () => {

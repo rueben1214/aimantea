@@ -4,7 +4,17 @@ import { ccApi, mediaUrl, formatDuration } from '../api';
 
 type View = { name: 'home' } | { name: 'course'; id: string } | { name: 'case'; id: string };
 
-export default function StudentLearnCenter({ onExit }: { onExit: () => void }) {
+export default function StudentLearnCenter({
+  onExit,
+  initialClassId = null,
+  initialClassName = '',
+  onBackToClasses,
+}: {
+  onExit: () => void;
+  initialClassId?: string | null;
+  initialClassName?: string;
+  onBackToClasses?: () => void;
+}) {
   const [view, setView] = useState<View>({ name: 'home' });
 
   return (
@@ -14,13 +24,20 @@ export default function StudentLearnCenter({ onExit }: { onExit: () => void }) {
           {view.name !== 'home' && (
             <button className="cc-btn cc-btn-sm" onClick={() => setView({ name: 'home' })}>← 返回课程中心</button>
           )}
-          <div style={{ fontSize: 20, fontWeight: 900 }}>课程中心</div>
+          {view.name === 'home' && initialClassId && onBackToClasses && (
+            <button className="cc-btn cc-btn-sm" onClick={onBackToClasses}>← 返回我的班级</button>
+          )}
+          <div style={{ fontSize: 20, fontWeight: 900 }}>
+            {initialClassId && initialClassName ? `${initialClassName} · 课程` : '课程中心'}
+          </div>
         </div>
         <button className="cc-btn cc-btn-sm" onClick={onExit}>退出学习中心</button>
       </div>
       <div style={{ maxWidth: 1240, margin: '0 auto' }}>
         {view.name === 'home' && (
           <LearnHome
+            classId={initialClassId}
+            className={initialClassName}
             onOpenCourse={(id) => setView({ name: 'course', id })}
             onOpenCase={(id) => setView({ name: 'case', id })}
           />
@@ -34,26 +51,50 @@ export default function StudentLearnCenter({ onExit }: { onExit: () => void }) {
 
 /* ───────────────────────── 首页 ───────────────────────── */
 
-function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) => void; onOpenCase: (id: string) => void }) {
+function LearnHome({
+  classId,
+  className,
+  onOpenCourse,
+  onOpenCase,
+}: {
+  classId?: string | null;
+  className?: string;
+  onOpenCourse: (id: string) => void;
+  onOpenCase: (id: string) => void;
+}) {
   const [tab, setTab] = useState<'courses' | 'cases'>('courses');
-  const [courses, setCourses] = useState<any[]>([]);
-  const [cases, setCases] = useState<any[]>([]);
+  const [allCourses, setCourses] = useState<any[]>([]);
+  const [allCases, setCases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
     (async () => {
       try {
-        const [c, k] = await Promise.all([ccApi.get('/courses'), ccApi.get('/cases')]);
+        const classQuery = classId ? `?classId=${encodeURIComponent(classId)}` : '';
+        const [c, k] = await Promise.all([
+          ccApi.get(`/courses${classQuery}`),
+          ccApi.get(`/cases${classQuery}`),
+        ]);
+        if (cancelled) return;
         setCourses(c.courses || []);
         setCases(k.cases || []);
       } catch (e) {
-        setError(e instanceof Error ? e.message : '课程加载失败');
+        if (!cancelled) setError(e instanceof Error ? e.message : '课程加载失败');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [classId]);
+
+  const courses = allCourses;
+  const cases = allCases;
 
   return (
     <div>
@@ -72,7 +113,10 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
         <div className="cc-empty">加载中…</div>
       ) : tab === 'courses' ? (
         courses.length === 0 ? (
-          <div className="cc-empty"><div className="cc-empty-title">暂无班级课程</div><div>老师把课程推送到你所在的班级后，会出现在这里。</div></div>
+          <div className="cc-empty">
+            <div className="cc-empty-title">{classId ? `${className || '该班级'}暂无课程` : '暂无班级课程'}</div>
+            <div>{classId ? '老师把课程推送到这个班级后，会出现在这里。' : '老师把课程推送到你所在的班级后，会出现在这里。'}</div>
+          </div>
         ) : (
           <div className="cc-grid">
             {courses.map((c) => (
@@ -92,7 +136,10 @@ function LearnHome({ onOpenCourse, onOpenCase }: { onOpenCourse: (id: string) =>
           </div>
         )
       ) : cases.length === 0 ? (
-        <div className="cc-empty"><div className="cc-empty-title">暂无班级项目案例</div><div>老师把项目案例推送到你所在的班级后，会出现在这里。</div></div>
+        <div className="cc-empty">
+          <div className="cc-empty-title">{classId ? `${className || '该班级'}暂无项目案例` : '暂无班级项目案例'}</div>
+          <div>{classId ? '老师把项目案例推送到这个班级后，会出现在这里。' : '老师把项目案例推送到你所在的班级后，会出现在这里。'}</div>
+        </div>
       ) : (
         <div className="cc-grid">
           {cases.map((c) => (

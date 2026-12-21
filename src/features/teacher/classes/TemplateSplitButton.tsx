@@ -13,6 +13,7 @@ type TemplateSplitButtonProps = {
   arrowLabel?: string;
   templateType: CsvTemplateType;
   mainDisabled?: boolean;
+  size?: 'sm' | 'md';
   onMainClick: () => void;
 };
 
@@ -35,6 +36,19 @@ const TONE_STYLES = {
   },
 } as const;
 
+const SIZE_STYLES = {
+  sm: {
+    main: 'gap-1 px-2.5 py-1.5 text-xs',
+    arrow: 'px-1.5 py-1.5',
+    iconSize: 12,
+  },
+  md: {
+    main: 'h-[38px] gap-1.5 px-[18px] text-[13px] font-bold',
+    arrow: 'h-[38px] px-2.5',
+    iconSize: 15,
+  },
+} as const;
+
 export function TemplateSplitButton({
   lang,
   tone,
@@ -44,11 +58,13 @@ export function TemplateSplitButton({
   arrowLabel,
   templateType,
   mainDisabled = false,
+  size = 'sm',
   onMainClick,
 }: TemplateSplitButtonProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const styles = TONE_STYLES[tone];
+  const sizeStyles = SIZE_STYLES[size];
 
   useEffect(() => {
     if (!open) return;
@@ -89,7 +105,7 @@ export function TemplateSplitButton({
         onClick={onMainClick}
         title={mainTitle}
         disabled={mainDisabled}
-        className={`flex items-center gap-1 rounded-l-lg border px-2.5 py-1.5 text-xs font-semibold shadow-sm transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60 ${styles.button}`}
+        className={`flex items-center rounded-l-lg border font-semibold shadow-sm transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-60 ${sizeStyles.main} ${styles.button}`}
       >
         {icon}
         {label}
@@ -104,9 +120,9 @@ export function TemplateSplitButton({
           event.stopPropagation();
           setOpen((value) => !value);
         }}
-        className={`flex items-center justify-center rounded-r-lg border border-l-0 px-1.5 py-1.5 shadow-sm transition-colors cursor-pointer ${styles.arrow}`}
+        className={`flex items-center justify-center rounded-r-lg border border-l-0 shadow-sm transition-colors cursor-pointer ${sizeStyles.arrow} ${styles.arrow}`}
       >
-        <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={sizeStyles.iconSize} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (

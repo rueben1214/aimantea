@@ -40,8 +40,16 @@ export interface ClassItem {
   name: string;
   description?: string | null;
   lab_id?: string | null;
+  grade?: string | null;
+  semester?: string | null;
+  subject?: string | null;
+  class_type?: string | null;
+  owner_user_id?: string | null;
+  owner_name?: string | null;
+  owner_username?: string | null;
   student_count?: number;
   course_count?: number;
+  teaching_count?: number;
   assignment_count?: number;
   created_at: number;
 }
@@ -200,28 +208,41 @@ export class RosterService {
 
   public listClasses(
     pg: Pagination,
-    scope?: { mode?: 'all' | 'owner' | 'enrolled'; userId?: string },
+    scope?: { mode?: 'all' | 'owner' | 'enrolled'; userId?: string; username?: string },
   ): { data: ClassItem[]; total: number; page: number; pageSize: number } {
     const mode = scope?.mode ?? 'all';
     const userId = scope?.userId ?? '';
+    const username = scope?.username ?? '';
     let where = '';
     const whereParams: unknown[] = [];
     if (mode === 'owner') {
-      where = 'WHERE c.owner_user_id = ?';
-      whereParams.push(userId);
+      where = 'WHERE c.owner_user_id = ? OR (? <> \'\' AND c.owner_user_id = ?)';
+      whereParams.push(userId, username, username);
     } else if (mode === 'enrolled') {
-      where = 'WHERE c.id IN (SELECT class_id FROM class_students WHERE student_id = ?)';
-      whereParams.push(userId);
+      where = `WHERE c.id IN (
+        SELECT cs.class_id
+          FROM class_students cs
+          LEFT JOIN students s ON s.id = cs.student_id
+         WHERE cs.student_id = ? OR s.student_number = ?
+      )`;
+      whereParams.push(userId, userId);
     }
     const total = (this.reader.prepare(`SELECT COUNT(*) AS n FROM classes c ${where}`).get(...whereParams) as any).n;
     const classes = this.reader
       .prepare(
         `
         SELECT c.id, c.name, c.description, c.lab_id, c.owner_user_id, c.created_at,
+          c.grade, c.semester, c.subject, c.class_type,
+          COALESCE(owner_by_id.name, owner_by_name.name) AS owner_name,
+          COALESCE(owner_by_id.username, owner_by_name.username) AS owner_username,
           (SELECT COUNT(*) FROM class_students WHERE class_id = c.id) AS student_count,
           (SELECT COUNT(*) FROM schedules WHERE class_id = c.id) AS course_count,
+          (SELECT COUNT(DISTINCT a.resource_type || ':' || a.resource_id)
+             FROM course_class_assignments a WHERE a.class_id = c.id) AS teaching_count,
           (SELECT COUNT(*) FROM assignments WHERE class_id = c.id) AS assignment_count
         FROM classes c
+        LEFT JOIN users owner_by_id ON owner_by_id.id = c.owner_user_id
+        LEFT JOIN users owner_by_name ON owner_by_name.username = c.owner_user_id
         ${where}
         ORDER BY c.created_at DESC
         LIMIT ? OFFSET ?
@@ -237,14 +258,54 @@ export class RosterService {
     return { data: classes, total, page: pg.page ?? 1, pageSize };
   }
 
-  public createClass(name: string, description?: string, labId?: string, ownerUserId?: string | null): string {
-    if (!name?.trim()) throw new Error('Class name is required');
-    const classId = randomId('cls_');
-    this.db
+  private assertClassNameAvailable(name: string, excludeClassId?: string): void {
+    const row = this.reader
       .prepare(
-        'INSERT INTO classes (id, name, description, lab_id, owner_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        `SELECT id FROM classes
+          WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
+            AND (? IS NULL OR id != ?)
+          LIMIT 1`,
       )
-      .run(classId, name.trim(), description || '', labId || null, ownerUserId || null, Date.now());
+      .get(name, excludeClassId ?? null, excludeClassId ?? null) as { id: string } | undefined;
+
+    if (row) {
+      const err = new Error('已存在同名班级，请更换班级名称') as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = 409;
+      err.code = 'DUPLICATE_CLASS_NAME';
+      throw err;
+    }
+  }
+
+  public createClass(name: string, description?: string, labId?: string, ownerUserId?: string | null): string {
+    const trimmedName = name?.trim();
+    if (!trimmedName) {
+      const err = new Error('Class name is required') as Error & { status?: number };
+      err.status = 400;
+      throw err;
+    }
+    this.assertClassNameAvailable(trimmedName);
+    const classId = randomId('cls_');
+    try {
+      this.db
+        .prepare(
+          'INSERT INTO classes (id, name, description, lab_id, owner_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(classId, trimmedName, description || '', labId || null, ownerUserId || null, Date.now());
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        const duplicate = new Error('已存在同名班级，请更换班级名称') as Error & {
+          status?: number;
+          code?: string;
+        };
+        duplicate.status = 409;
+        duplicate.code = 'DUPLICATE_CLASS_NAME';
+        throw duplicate;
+      }
+      throw e;
+    }
     return classId;
   }
 
@@ -258,18 +319,39 @@ export class RosterService {
    *
    * 约定：`undefined` = 不改该字段；`''` / `null` = 显式清空。
    */
-  public updateClass(id: string, name?: string, description?: string, labId?: string): void {
+  public updateClass(
+    id: string,
+    name?: string,
+    description?: string,
+    labId?: string,
+    profile: {
+      grade?: string | null;
+      semester?: string | null;
+      subject?: string | null;
+      class_type?: string | null;
+    } = {},
+  ): void {
     const sets: string[] = [];
     const args: unknown[] = [];
+    const profileFields = ['grade', 'semester', 'subject', 'class_type'] as const;
+
+    for (const field of profileFields) {
+      const value = profile[field];
+      if (value === undefined) continue;
+      sets.push(`${field} = ?`);
+      args.push(typeof value === 'string' && value.trim() ? value.trim() : null);
+    }
 
     if (name !== undefined) {
-      if (!name?.trim()) {
+      const trimmedName = name.trim();
+      if (!trimmedName) {
         const err = new Error('Class name is required') as Error & { status?: number };
         err.status = 400;
         throw err;
       }
+      this.assertClassNameAvailable(trimmedName, id);
       sets.push('name = ?');
-      args.push(name.trim());
+      args.push(trimmedName);
     }
     if (description !== undefined) {
       sets.push('description = ?');
@@ -351,6 +433,9 @@ export class RosterService {
 
       // 1. 先清本班的选课关系（后续孤儿判定依赖此结果）
       this.db.prepare('DELETE FROM class_students WHERE class_id = ?').run(classId);
+      if (tableExists('course_class_assignments')) {
+        this.db.prepare('DELETE FROM course_class_assignments WHERE class_id = ?').run(classId);
+      }
       this.db
         .prepare(
           'DELETE FROM assignment_submissions WHERE assignment_id IN (SELECT id FROM assignments WHERE class_id = ?)',

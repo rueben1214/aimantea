@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import {
   Users,
+  BookOpen,
   Check,
   Trash2,
   Download,
@@ -41,7 +42,8 @@ import { ClassSchedulesCharts } from './ClassSchedulesCharts';
 import { ClassAssignmentsPanel } from './ClassAssignmentsPanel.js';
 import { ClassScheduleAttendance } from './ClassScheduleAttendance';
 import { ClassStudentsPanel } from './ClassStudentsPanel.js';
-import { ManualImportButton } from './ManualImportButton.js';
+import { ClassStudentNameList } from './ClassStudentNameList';
+import { ClassTeachingPanel } from './ClassTeachingPanel';
 import { CreateClassButton } from './CreateClassButton.js';
 import { toClassRosterSummary } from './rosterProjection';
 import { SemesterGradeManager } from '../../../components/SemesterGradeManager';
@@ -94,7 +96,6 @@ export interface ClassesViewProps {
     | ((students: StudentType[] | ((prev: StudentType[]) => StudentType[])) => void);
   fetchClassStudents: (id: string) => Promise<void>;
   fetchStudents: () => Promise<void>;
-  handleImportFile: (file: File) => Promise<{ success: boolean; message: string }>;
   fetchClasses: () => Promise<void>;
   classSubmissionFilters: Record<string, 'all' | 'submitted' | 'graded' | 'pending'>;
   setClassSubmissionFilters: Dispatch<SetStateAction<Record<string, 'all' | 'submitted' | 'graded' | 'pending'>>>;
@@ -149,7 +150,15 @@ export interface ClassesViewProps {
   toggleClassSelection: (id: string) => void;
 }
 
-export function ClassesView() {
+interface ClassesViewComponentProps {
+  scopedClassId?: string | null;
+  onTeachingAssignmentsMutated?: () => void | Promise<void>;
+}
+
+export function ClassesView({
+  scopedClassId = null,
+  onTeachingAssignmentsMutated,
+}: ClassesViewComponentProps = {}) {
   // C1-R3: 全部数据经 AppDataContext 取用；保留 ClassesViewProps 作为依赖契约类型
   const appData = useAppData();
   const props = appData as unknown as ClassesViewProps;
@@ -158,6 +167,8 @@ export function ClassesView() {
   const currentAcademicYear = academicYearCtx?.currentAcademicYear || getCurrentAcademicYear();
   const academicYearValue = academicYearCtx?.academicYear ?? 'all';
   const [isExportingAttendance, setIsExportingAttendance] = useState(false);
+  const [scopedDetailTab, setScopedDetailTab] = useState<'students' | 'teaching'>('students');
+  const isScoped = Boolean(scopedClassId);
 
   /**
    * 导出前实时拉取最新数据：state 里的 map 只有展开班级时才填充，直接点导出会
@@ -322,12 +333,12 @@ export function ClassesView() {
   const routeLocate = useAppStore((s) => s.teacherRouteLocate);
   const teacherTab = useAppStore((s) => s.teacherTab);
   useEffect(() => {
-    if (teacherTab !== 'classes') return;
+    if (teacherTab !== 'classes' && teacherTab !== 'classes_detail') return;
     if (!routeLocate || !props.classes.some((cls) => cls.id === routeLocate.classId)) return;
     const key = JSON.stringify(routeLocate);
     if (appliedRouteLocateRef.current === key) return;
     const payload: HostNavigatePayload = {
-      tab: 'classes',
+      tab: teacherTab,
       ...(routeLocate.subTab ? { subTab: routeLocate.subTab } : {}),
       params: { ...routeLocate },
     };
@@ -335,10 +346,50 @@ export function ClassesView() {
     if (result?.navigated) appliedRouteLocateRef.current = key;
   }, [routeLocate, teacherTab, props.classes]);
 
+  useEffect(() => {
+    if (isScoped && routeLocate?.subTab === 'teaching') {
+      setScopedDetailTab('teaching');
+    }
+  }, [isScoped, routeLocate?.subTab]);
+
+  const scopedClass = scopedClassId
+    ? props.classes.find((cls) => cls.id === scopedClassId) ?? null
+    : null;
+  const visibleClasses = isScoped
+    ? scopedClass
+      ? [scopedClass]
+      : []
+    : props.classes;
+
+  // 单班聚焦模式由卡片页直接进入，不依赖旧手风琴标题的点击事件来拉取数据。
+  useEffect(() => {
+    if (!scopedClassId || !scopedClass) return;
+    props.setExpandedClassId(scopedClassId);
+    props.setSelectedStudentIds(new Set());
+    void Promise.all([
+      props.fetchClassStudents(scopedClassId),
+      props.fetchClassProgress(scopedClassId),
+      props.fetchClassDashboard(scopedClassId),
+      props.fetchClassSchedules(scopedClassId),
+    ]);
+    // 只在聚焦班级变化或班级首次进入名单时触发，避免刷新数据后对象引用变化造成重复请求。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopedClassId, Boolean(scopedClass)]);
+
   return (
-    <div className="flex-1 flex flex-col gap-6 h-full overflow-y-auto relative p-1 pr-3">
+    <div
+      className={`flex-1 flex flex-col gap-6 relative p-1 pr-3 ${
+        isScoped ? 'min-h-0 overflow-visible' : 'h-full overflow-y-auto'
+      }`}
+      data-testid={isScoped ? 'scoped-class-workspace' : 'all-classes-workspace'}
+    >
       {/* School Management Module */}
-      <div className="flex-1 bg-white border border-gray-200 rounded-xl shadow-sm flex flex-col min-h-0">
+      <div
+        className={`flex-1 flex flex-col min-h-0 ${
+          isScoped ? 'bg-transparent border-0 shadow-none' : 'bg-white border border-gray-200 rounded-xl shadow-sm'
+        }`}
+      >
+        {!isScoped && (
         <div className="p-4 border-b border-gray-100 flex items-center justify-between shrink-0">
           <h3 className="font-medium text-gray-700 flex items-center gap-2">
             <Users size={16} className="text-gray-400" />
@@ -600,7 +651,6 @@ export function ClassesView() {
               </div>
             )}
 
-            <ManualImportButton lang={props.lang} onImportFile={props.handleImportFile} />
             <CreateClassButton lang={props.lang} fetchClasses={props.fetchClasses} />
             {/* 插件建班来源扩展（教务系统导入班级 / 年级模板建班，Issue IKYOXD）。 */}
             <ExtensionPointRenderer
@@ -620,15 +670,16 @@ export function ClassesView() {
             />
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto p-2">
-          {props.classes.length === 0 && props.students.length === 0 ? (
+        )}
+        <div className={`flex-1 p-2 ${isScoped ? 'overflow-visible' : 'overflow-y-auto'}`}>
+          {visibleClasses.length === 0 ? (
             <div className="text-center p-8 text-sm text-gray-500">
-              {props.t.noClasses} & {props.t.noStudents}
+              {isScoped ? '正在加载班级数据…' : `${props.t.noClasses} & ${props.t.noStudents}`}
             </div>
           ) : (
             <>
-              {props.classes.map((cls) => {
-                const isExpanded = props.expandedClassId === cls.id;
+              {visibleClasses.map((cls) => {
+                const isExpanded = isScoped || props.expandedClassId === cls.id;
                 const cStudents = props.classStudentsMap[cls.id] || [];
                 const activeSubmissionFilter = props.classSubmissionFilters[cls.id] || 'all';
                 const recentSubs = props.classDashboardMap[cls.id]?.recentSubmissions || [];
@@ -658,36 +709,76 @@ export function ClassesView() {
                   return recentSubs;
                 })();
                 return (
-                  <div key={cls.id} className="w-full mb-1 border-b border-gray-50 flex flex-col">
-                    <ClassRowHeader
-                      cls={cls}
-                      lang={props.lang}
-                      isExpanded={isExpanded}
-                      batchMode={props.batchMode}
-                      selectedClassIds={props.selectedClassIds}
-                      setExpandedClassId={props.setExpandedClassId}
-                      setSelectedStudentIds={props.setSelectedStudentIds}
-                      toggleClassSelection={props.toggleClassSelection}
-                      fetchClassStudents={props.fetchClassStudents}
-                      fetchClassProgress={props.fetchClassProgress}
-                      fetchClassDashboard={props.fetchClassDashboard}
-                      fetchClassSchedules={props.fetchClassSchedules}
-                    />
+                  <div
+                    key={cls.id}
+                    className={`w-full flex flex-col ${
+                      isScoped ? 'mb-0 border-b-0' : 'mb-1 border-b border-gray-50'
+                    }`}
+                  >
+                    {!isScoped && (
+                      <ClassRowHeader
+                        cls={cls}
+                        lang={props.lang}
+                        isExpanded={isExpanded}
+                        batchMode={props.batchMode}
+                        selectedClassIds={props.selectedClassIds}
+                        setExpandedClassId={props.setExpandedClassId}
+                        setSelectedStudentIds={props.setSelectedStudentIds}
+                        toggleClassSelection={props.toggleClassSelection}
+                        fetchClassStudents={props.fetchClassStudents}
+                        fetchClassProgress={props.fetchClassProgress}
+                        fetchClassDashboard={props.fetchClassDashboard}
+                        fetchClassSchedules={props.fetchClassSchedules}
+                      />
+                    )}
                     {isExpanded && (
                       <motion.div
                         initial={{ opacity: 0, y: -8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, ease: 'easeOut' }}
-                        className="pl-6 bg-gray-50 pb-2 pt-2 border-t border-gray-100 pr-2"
+                        className={
+                          isScoped
+                            ? 'pl-0 bg-transparent pb-2 pt-1 pr-0'
+                            : 'pl-6 bg-gray-50 pb-2 pt-2 border-t border-gray-100 pr-2'
+                        }
                       >
-                        <ClassPasscodeController cls={cls} lang={props.lang} fetchClasses={props.fetchClasses} />
-                        <ClassTabs
-                          cls={cls}
-                          lang={props.lang}
-                          classActiveTabs={props.classActiveTabs}
-                          setClassActiveTabs={props.setClassActiveTabs}
-                        />
-                        {(props.classActiveTabs[cls.id] || 'students') === 'schedules' && (
+                        {!isScoped && (
+                          <ClassPasscodeController cls={cls} lang={props.lang} fetchClasses={props.fetchClasses} />
+                        )}
+                        {isScoped ? (
+                          <div className="mb-4 flex items-center gap-6 border-b border-slate-200">
+                            {([
+                              { key: 'students', label: `学生名册 (${cStudents.length})`, icon: Users },
+                              { key: 'teaching', label: '正在教学', icon: BookOpen },
+                            ] as const).map((tab) => {
+                              const active = scopedDetailTab === tab.key;
+                              const Icon = tab.icon;
+                              return (
+                                <button
+                                  key={tab.key}
+                                  type="button"
+                                  onClick={() => setScopedDetailTab(tab.key)}
+                                  className={`-mb-px flex items-center gap-1.5 border-b-2 px-1 pb-2.5 text-sm font-semibold transition-colors ${
+                                    active
+                                      ? 'border-indigo-600 text-indigo-600'
+                                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                                  }`}
+                                >
+                                  <Icon size={15} />
+                                  {tab.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <ClassTabs
+                            cls={cls}
+                            lang={props.lang}
+                            classActiveTabs={props.classActiveTabs}
+                            setClassActiveTabs={props.setClassActiveTabs}
+                          />
+                        )}
+                        {!isScoped && (props.classActiveTabs[cls.id] || 'students') === 'schedules' && (
                           <ClassSchedulesCharts
                             cls={cls}
                             lang={props.lang}
@@ -698,7 +789,7 @@ export function ClassesView() {
                           />
                         )}
 
-                        {(props.classActiveTabs[cls.id] || 'students') === 'assignments' && (
+                        {!isScoped && (props.classActiveTabs[cls.id] || 'students') === 'assignments' && (
                           <ClassAssignmentsPanel
                             cls={cls}
                             lang={props.lang}
@@ -736,7 +827,7 @@ export function ClassesView() {
                           />
                         )}
 
-                        {(props.classActiveTabs[cls.id] || 'students') === 'schedules' && (
+                        {!isScoped && (props.classActiveTabs[cls.id] || 'students') === 'schedules' && (
                           <ClassScheduleAttendance
                             cls={cls}
                             lang={props.lang}
@@ -756,41 +847,54 @@ export function ClassesView() {
                           />
                         )}
 
-                        <ClassStudentsPanel
-                          cls={cls}
-                          classStudentsMap={props.classStudentsMap}
-                          students={props.students}
-                          lang={props.lang}
-                          selectedStudentIds={props.selectedStudentIds}
-                          rosterViewMode={props.rosterViewMode}
-                          setRosterViewMode={props.setRosterViewMode}
-                          rosterSearchQuery={props.rosterSearchQuery}
-                          setRosterSearchQuery={props.setRosterSearchQuery}
-                          rosterTagFilter={props.rosterTagFilter}
-                          setRosterTagFilter={props.setRosterTagFilter}
-                          batchMode={props.batchMode}
-                          toggleSelectAllStudents={props.toggleSelectAllStudents}
-                          handleBatchDeleteStudents={props.handleBatchDeleteStudents}
-                          handleBatchResetPassword={props.handleBatchResetPassword}
-                          handleBatchTransferStudents={props.handleBatchTransferStudents}
-                          handleBatchSetLockedLesson={props.handleBatchSetLockedLesson}
-                          expandedStudentId={props.expandedStudentId}
-                          setExpandedStudentId={props.setExpandedStudentId}
-                          fetchStudentProgress={props.fetchStudentProgress}
-                          studentProgressMap={props.studentProgressMap}
-                          studentActiveTabs={props.studentActiveTabs}
-                          setStudentActiveTabs={props.setStudentActiveTabs}
-                          toggleStudentSelection={props.toggleStudentSelection}
-                          get30DayAverageWarning={props.get30DayAverageWarning}
-                          lessons={props.lessons}
-                          setStudents={props.setStudents}
-                          setClassStudentsMap={props.setClassStudentsMap}
-                          fetchClassStudents={props.fetchClassStudents}
-                          fetchStudents={props.fetchStudents}
-                          parseCSV={parseCSV}
-                        />
+                        {!isScoped && (
+                          <ClassStudentsPanel
+                            cls={cls}
+                            classStudentsMap={props.classStudentsMap}
+                            students={props.students}
+                            lang={props.lang}
+                            selectedStudentIds={props.selectedStudentIds}
+                            rosterViewMode={props.rosterViewMode}
+                            setRosterViewMode={props.setRosterViewMode}
+                            rosterSearchQuery={props.rosterSearchQuery}
+                            setRosterSearchQuery={props.setRosterSearchQuery}
+                            rosterTagFilter={props.rosterTagFilter}
+                            setRosterTagFilter={props.setRosterTagFilter}
+                            batchMode={props.batchMode}
+                            toggleSelectAllStudents={props.toggleSelectAllStudents}
+                            handleBatchDeleteStudents={props.handleBatchDeleteStudents}
+                            handleBatchResetPassword={props.handleBatchResetPassword}
+                            handleBatchTransferStudents={props.handleBatchTransferStudents}
+                            handleBatchSetLockedLesson={props.handleBatchSetLockedLesson}
+                            expandedStudentId={props.expandedStudentId}
+                            setExpandedStudentId={props.setExpandedStudentId}
+                            fetchStudentProgress={props.fetchStudentProgress}
+                            studentProgressMap={props.studentProgressMap}
+                            studentActiveTabs={props.studentActiveTabs}
+                            setStudentActiveTabs={props.setStudentActiveTabs}
+                            toggleStudentSelection={props.toggleStudentSelection}
+                            get30DayAverageWarning={props.get30DayAverageWarning}
+                            lessons={props.lessons}
+                            setStudents={props.setStudents}
+                            setClassStudentsMap={props.setClassStudentsMap}
+                            fetchClassStudents={props.fetchClassStudents}
+                            fetchStudents={props.fetchStudents}
+                            parseCSV={parseCSV}
+                          />
+                        )}
 
-                        {(props.classActiveTabs[cls.id] || 'students').startsWith('plugin:') && (
+                        {isScoped && scopedDetailTab === 'students' && (
+                          <ClassStudentNameList students={cStudents} />
+                        )}
+
+                        {isScoped && scopedDetailTab === 'teaching' && (
+                          <ClassTeachingPanel
+                            classId={cls.id}
+                            onAssignmentsMutated={onTeachingAssignmentsMutated}
+                          />
+                        )}
+
+                        {!isScoped && (props.classActiveTabs[cls.id] || 'students').startsWith('plugin:') && (
                           <ExtensionPointRenderer
                             slot="class.tab"
                             slotProps={{
@@ -803,7 +907,7 @@ export function ClassesView() {
                           />
                         )}
 
-                        {(props.classActiveTabs[cls.id] || 'students') === 'grades' && (
+                        {!isScoped && (props.classActiveTabs[cls.id] || 'students') === 'grades' && (
                           <SemesterGradeManager
                             classId={cls.id}
                             className={cls.name}

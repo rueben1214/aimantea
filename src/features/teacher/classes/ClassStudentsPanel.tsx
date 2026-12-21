@@ -4,7 +4,6 @@ import {
   Users,
   LayoutGrid,
   List,
-  Upload,
   Search,
   X,
   Trash2,
@@ -26,7 +25,7 @@ import { useOptionalPluginHost } from '../../../plugin-host/plugin-host-context'
 import { StudentPrivateNotesEditor } from '../../../components/StudentPrivateNotesEditor';
 import { parseCSV } from '../../../utils/pluginParsers.js';
 import { toClassRosterSummary, toStudentRosterSummary } from './rosterProjection';
-import { TemplateSplitButton } from './TemplateSplitButton';
+import { BulkEnrollStudentsButton } from './BulkEnrollStudentsButton';
 import type { ClassType, StudentType, StudentProgressType, Lesson } from '../../../types/app';
 
 // IKYOXD：值域拓宽为开放字符串 —— 插件可贡献自定义过滤维度（student.roster.filter）
@@ -336,90 +335,12 @@ export function ClassStudentsPanel({
             + {lang === 'zh' ? '注册并加入本班' : 'Register New'}
           </button>
 
-          <input
-            type="file"
-            accept=".csv"
-            id={`bulk-enroll-csv-${cls.id}`}
-            className="hidden"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-
-              const reader = new FileReader();
-              reader.onload = async (evt) => {
-                const text = evt.target?.result as string;
-                if (!text) return;
-
-                const studentsToEnroll = parseCSV(text);
-                if (studentsToEnroll.length === 0) {
-                  alert(
-                    lang === 'zh'
-                      ? '未能识别出有效的学生数据。请确保 CSV 文件包含 "学生姓名" (或 "name")，可选包含 "学号" (student_number) 和 "学生邮箱" (email) 字段。'
-                      : 'No valid student records found. Maintain at least a "name" column (and optional "student_number") in your CSV.',
-                  );
-                  return;
-                }
-
-                if (
-                  !window.confirm(
-                    lang === 'zh'
-                      ? `确认从此 CSV 导入并注册/加入 ${studentsToEnroll.length} 位学生到本班吗？`
-                      : `Are you sure you want to enroll ${studentsToEnroll.length} students from the selected CSV file into this class?`,
-                  )
-                ) {
-                  return;
-                }
-
-                try {
-                  const res = await fetch(`/api/classes/${cls.id}/students/bulk-enroll`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ students: studentsToEnroll }),
-                  });
-                  if (res.ok) {
-                    const data = await res.json();
-                    const created = (data.results || []).filter(
-                      (r: any) => r.status === 'created_and_enrolled' && r.initial_password,
-                    );
-                    const credLines = created
-                      .map((r: any) => `${r.student_number || '-'} / ${r.name} / ${r.initial_password}`)
-                      .join('\n');
-                    alert(
-                      lang === 'zh'
-                        ? `成功在该班级注册/加入了 ${data.count} 名学生！` +
-                            (credLines
-                              ? `\n\n🔑 以下 ${created.length} 名学生使用系统生成的初始密码（仅本次显示，请及时分发）：\n${credLines}`
-                              : '')
-                        : `Successfully enrolled ${data.count} students!` +
-                            (credLines
-                              ? `\n\n🔑 Initial passwords (shown once — distribute them now):\n${credLines}`
-                              : ''),
-                    );
-                    await fetchStudents();
-                    await fetchClassStudents(cls.id);
-                  } else {
-                    alert(lang === 'zh' ? '导入失败，请稍后重试。' : 'Failed to import. Please retry.');
-                  }
-                } catch (err) {
-                  alert(lang === 'zh' ? '处理过程出错，请检查格式后重试。' : 'An error occurred during CSV parsing.');
-                }
-              };
-              reader.readAsText(file);
-              e.target.value = '';
-            }}
-          />
-
-          <TemplateSplitButton
+          <BulkEnrollStudentsButton
+            classId={cls.id}
             lang={lang}
-            tone="emerald"
-            templateType="student"
-            icon={<Upload size={10} />}
-            label={lang === 'zh' ? 'CSV 批量加入' : 'CSV Bulk Enroll'}
-            mainTitle={lang === 'zh' ? '通过 CSV 批量加入学生' : 'Bulk Enroll via CSV file'}
-            arrowLabel={lang === 'zh' ? '下载独立学生模板' : 'Download student template'}
-            onMainClick={() => {
-              document.getElementById(`bulk-enroll-csv-${cls.id}`)?.click();
-            }}
+            parseCSV={parseCSV}
+            fetchClassStudents={fetchClassStudents}
+            fetchStudents={fetchStudents}
           />
 
           {/* 插件学生来源扩展（二维码自助报到 / 名单 OCR / 第三方学籍同步） */}

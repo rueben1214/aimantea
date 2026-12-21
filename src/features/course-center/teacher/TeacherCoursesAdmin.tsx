@@ -11,7 +11,13 @@ type Manual = any;
 
 const CATEGORIES = ['AIGC', '提示词工程', 'AI 视频', 'AI 绘画', 'AI 音频', '本校自建'];
 
-export default function TeacherCoursesAdmin({ initialEditingId = null }: { initialEditingId?: string | null }) {
+export default function TeacherCoursesAdmin({
+  initialEditingId = null,
+  onEditingChange,
+}: {
+  initialEditingId?: string | null;
+  onEditingChange?: (editing: boolean) => void;
+}) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(initialEditingId);
@@ -37,6 +43,11 @@ export default function TeacherCoursesAdmin({ initialEditingId = null }: { initi
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    onEditingChange?.(Boolean(editingId));
+    return () => onEditingChange?.(false);
+  }, [editingId, onEditingChange]);
 
   const createCourse = async (title: string) => {
     setCreating(true);
@@ -155,6 +166,7 @@ function CourseEditor({ courseId, onBack }: { courseId: string; onBack: () => vo
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [summary, setSummary] = useState('');
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
+  const [savingMeta, setSavingMeta] = useState(false);
   const [toast, showToast] = useCcToast();
 
   const load = useCallback(async () => {
@@ -174,6 +186,29 @@ function CourseEditor({ courseId, onBack }: { courseId: string; onBack: () => vo
     await ccApi.put(`/teacher/courses/${courseId}`, patch);
     showToast('已保存');
     load();
+  };
+
+  const saveCourse = async (status: 'draft' | 'published') => {
+    if (!title.trim()) {
+      showToast('请填写课程标题');
+      return;
+    }
+    setSavingMeta(true);
+    try {
+      await ccApi.put(`/teacher/courses/${courseId}`, {
+        title,
+        subtitle,
+        category,
+        summary,
+        status,
+      });
+      showToast(status === 'published' ? '已保存并发布，学生可见' : '已保存为草稿');
+      await load();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      setSavingMeta(false);
+    }
   };
 
   const addLesson = async () => {
@@ -256,9 +291,6 @@ function CourseEditor({ courseId, onBack }: { courseId: string; onBack: () => vo
         <label className="cc-label">课程简介</label>
         <textarea className="cc-textarea" value={summary || ''} onChange={(e) => setSummary(e.target.value)} />
         <div className="cc-row" style={{ marginTop: 12 }}>
-          <button className="cc-btn cc-btn-primary cc-btn-sm" onClick={() => saveMeta({ title, subtitle, category, summary })}>
-            保存信息
-          </button>
           <UploadButton
             variant="sm"
             accept="image/*"
@@ -334,6 +366,28 @@ function CourseEditor({ courseId, onBack }: { courseId: string; onBack: () => vo
             })}
           </div>
         )}
+      </div>
+
+      <div
+        className="cc-panel"
+        style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}
+      >
+        <button
+          type="button"
+          className="cc-btn"
+          disabled={savingMeta}
+          onClick={() => void saveCourse('draft')}
+        >
+          {savingMeta ? '保存中…' : '保存为草稿'}
+        </button>
+        <button
+          type="button"
+          className="cc-btn cc-btn-primary"
+          disabled={savingMeta}
+          onClick={() => void saveCourse('published')}
+        >
+          {savingMeta ? '保存中…' : '保存并发布'}
+        </button>
       </div>
 
       {activeLesson && (

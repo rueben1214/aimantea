@@ -109,9 +109,17 @@ export function registerRosterRoutes(ctx: ServerContext) {
     try {
       const pg = parsePagination(req.query as any);
       const session = (req as any).session;
-      let scope: { mode: 'all' | 'owner' | 'enrolled'; userId?: string } = { mode: 'all' };
+      let scope: { mode: 'all' | 'owner' | 'enrolled'; userId?: string; username?: string } = {
+        mode: 'all',
+      };
       if (!isAdministrator(session)) {
-        if (isTeacher(session)) scope = { mode: 'owner', userId: actorUserId(session) || '' };
+        if (isTeacher(session)) {
+          scope = {
+            mode: 'owner',
+            userId: actorUserId(session) || '',
+            username: session?.username || '',
+          };
+        }
         else scope = { mode: 'enrolled', userId: session?.studentId || session?.userId || '' };
       }
       const result = rosterService.listClasses(pg, scope);
@@ -182,8 +190,41 @@ export function registerRosterRoutes(ctx: ServerContext) {
 
   app.post('/api/classes', requireAuth('teacher', 'administrator'), (req, res) => {
     try {
-      const { name, description, lab_id } = req.body;
-      const classId = rosterService.createClass(name, description, lab_id, actorUserId((req as any).session));
+      const session = (req as any).session;
+      const { name, description, lab_id, owner_user_id } = req.body as {
+        name?: string;
+        description?: string;
+        lab_id?: string;
+        owner_user_id?: string;
+      };
+
+      let ownerUserId = actorUserId(session) || null;
+      if (isAdministrator(session)) {
+        const requestedOwnerId = String(owner_user_id || '').trim();
+        if (!requestedOwnerId) {
+          return res.status(400).json({ error: '请选择负责老师' });
+        }
+
+        const owner = kernelContainer.db
+          .prepare(
+            `SELECT id, role, status FROM users
+              WHERE id = ? OR username = ?
+              LIMIT 1`,
+          )
+          .get(requestedOwnerId, requestedOwnerId) as
+          | { id: string; role: string; status?: string }
+          | undefined;
+
+        if (!owner || (owner.role !== 'teacher' && owner.role !== 'administrator')) {
+          return res.status(400).json({ error: '负责老师不存在或不是教师账号' });
+        }
+        if (owner.status && owner.status !== 'active') {
+          return res.status(400).json({ error: '该教师账号未启用，无法分配班级' });
+        }
+        ownerUserId = owner.id;
+      }
+
+      const classId = rosterService.createClass(name || '', description, lab_id, ownerUserId);
       res.json({ success: true, id: classId });
     } catch (e: any) {
       sendSafeError(res, e);
@@ -193,7 +234,18 @@ export function registerRosterRoutes(ctx: ServerContext) {
   app.put('/api/classes/:id', requireAuth('teacher', 'administrator'), (req, res) => {
     try {
       if (rejectUnless(res, authorizeClass(kernelContainer.db, (req as any).session, req.params.id, 'staff'))) return;
-      const { name, description, class_passcode, class_passcode_expires_at, lab_id, owner_user_id } = req.body;
+      const {
+        name,
+        description,
+        class_passcode,
+        class_passcode_expires_at,
+        lab_id,
+        owner_user_id,
+        grade,
+        semester,
+        subject,
+        class_type,
+      } = req.body;
       if (owner_user_id !== undefined) {
         if (!isAdministrator((req as any).session)) {
           return res.status(403).json({ error: 'Forbidden' });
@@ -205,8 +257,20 @@ export function registerRosterRoutes(ctx: ServerContext) {
       // 门控必须是"任一可更新字段出现"，而不是 `if (name)`：
       // 只改 description / lab_id 的请求此前被整条丢弃（重构前的逐字段 if 已丢失）。
       // updateClass 内部只为显式传入的字段生成 SET，未传的字段保持原值。
-      if (name !== undefined || description !== undefined || lab_id !== undefined) {
-        rosterService.updateClass(req.params.id, name, description, lab_id);
+      const hasProfileUpdate =
+        grade !== undefined || semester !== undefined || subject !== undefined || class_type !== undefined;
+      if (
+        name !== undefined ||
+        description !== undefined ||
+        lab_id !== undefined ||
+        hasProfileUpdate
+      ) {
+        rosterService.updateClass(req.params.id, name, description, lab_id, {
+          grade,
+          semester,
+          subject,
+          class_type,
+        });
       }
       if (class_passcode !== undefined) {
         const sealed = class_passcode === null ? null : sealClassPasscode(String(class_passcode));
@@ -1613,12 +1677,32 @@ export function registerRosterRoutes(ctx: ServerContext) {
   app.post('/api/classes/:id/students', requireAuth('teacher', 'administrator'), (req, res) => {
     try {
       if (rejectUnless(res, authorizeClass(kernelContainer.db, (req as any).session, req.params.id, 'staff'))) return;
-      const studentId = req.body.studentId || req.body.student_id;
-      if (!studentId) {
-        return res.status(400).json({ error: 'Missing studentId' });
+      const identifier = String(req.body.studentId || req.body.student_id || '').trim();
+      if (!identifier) {
+        return res.status(400).json({ error: '请输入学号或学生 ID' });
       }
-      rosterService.enrollStudent(req.params.id, studentId);
-      res.json({ success: true });
+
+      const student = kernelContainer.db
+        .prepare('SELECT id, name, student_number FROM students WHERE id = ? OR student_number = ? LIMIT 1')
+        .get(identifier, identifier) as { id: string; name: string; student_number?: string } | undefined;
+      if (!student) {
+        return res.status(404).json({ error: '未找到该学号对应的学生，请先新建学生' });
+      }
+
+      const alreadyEnrolled = kernelContainer.db
+        .prepare('SELECT 1 AS ok FROM class_students WHERE class_id = ? AND student_id = ? LIMIT 1')
+        .get(req.params.id, student.id);
+
+      rosterService.enrollStudent(req.params.id, student.id);
+      res.json({
+        success: true,
+        status: alreadyEnrolled ? 'already_enrolled' : 'enrolled_existing',
+        student: {
+          id: student.id,
+          name: student.name,
+          student_number: student.student_number || '',
+        },
+      });
     } catch (e: any) {
       sendSafeError(res, e);
     }

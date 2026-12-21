@@ -27,19 +27,19 @@ function baseProps() {
 describe('ManualImportButton', () => {
   it('renders the zh label when lang is zh', () => {
     render(<ManualImportButton {...makeProps()} />);
-    expect(screen.getByText('手动导入数据')).toBeTruthy();
+    expect(screen.getByText('批量导入数据')).toBeTruthy();
   });
 
   it('renders the en label when lang is en', () => {
     render(<ManualImportButton {...makeProps({ lang: 'en' })} />);
-    expect(screen.getByText('Manual Import')).toBeTruthy();
+    expect(screen.getByText('Bulk Import')).toBeTruthy();
   });
 
   it('opens the system file picker when main button is clicked', () => {
     const clickSpy = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
     render(<ManualImportButton {...makeProps()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: '手动导入数据' }));
+    fireEvent.click(screen.getByRole('button', { name: '批量导入数据' }));
 
     expect(clickSpy).toHaveBeenCalledTimes(1);
     clickSpy.mockRestore();

@@ -91,6 +91,13 @@ export type ClassType = {
   id: string;
   name: string;
   description: string;
+  grade?: string | null;
+  semester?: string | null;
+  subject?: string | null;
+  class_type?: string | null;
+  owner_user_id?: string | null;
+  owner_name?: string | null;
+  owner_username?: string | null;
   class_passcode?: string | null;
   class_passcode_expires_at?: number | null;
   created_at: number;

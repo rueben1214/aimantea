@@ -22,7 +22,13 @@ function newBlock(type: string): any {
   }
 }
 
-export default function TeacherCasesAdmin({ initialEditingId = null }: { initialEditingId?: string | null }) {
+export default function TeacherCasesAdmin({
+  initialEditingId = null,
+  onEditingChange,
+}: {
+  initialEditingId?: string | null;
+  onEditingChange?: (editing: boolean) => void;
+}) {
   const [cases, setCases] = useState<CaseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(initialEditingId);
@@ -44,6 +50,11 @@ export default function TeacherCasesAdmin({ initialEditingId = null }: { initial
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    onEditingChange?.(Boolean(editingId));
+    return () => onEditingChange?.(false);
+  }, [editingId, onEditingChange]);
 
   const createCase = async (title: string) => {
     setCreating(true);
@@ -177,7 +188,7 @@ function CaseEditor({ caseId, onBack }: { caseId: string; onBack: () => void }) 
   const patchStep = (i: number, p: Partial<Step>) =>
     setSteps((ss) => ss.map((s, idx) => (idx === i ? { ...s, ...p } : s)));
 
-  const save = async (publish?: boolean) => {
+  const save = async (nextStatus: 'draft' | 'published') => {
     if (!meta?.title?.trim()) { showToast('请填写案例标题'); return; }
     setSaving(true);
     try {
@@ -187,11 +198,12 @@ function CaseEditor({ caseId, onBack }: { caseId: string; onBack: () => void }) 
         summary: meta.summary,
         coverAssetId: meta.cover_asset_id,
         tags: meta.tags,
-        status: publish ? 'published' : meta.status,
+        status: nextStatus,
         steps,
       });
-      showToast(publish ? '已发布，学生可见' : '已保存');
-      if (publish) onBack();
+      setMeta((current: any) => (current ? { ...current, status: nextStatus } : current));
+      showToast(nextStatus === 'published' ? '已保存并发布，学生可见' : '已保存为草稿');
+      if (nextStatus === 'published') onBack();
     } catch (e) {
       showToast(e instanceof Error ? e.message : '保存失败');
     } finally {
@@ -208,12 +220,6 @@ function CaseEditor({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           <button className="cc-btn cc-btn-sm" onClick={onBack}>← 返回列表</button>
           <div style={{ fontSize: 17, fontWeight: 900 }}>{meta.title}</div>
           <StatusBadge status={meta.status} />
-        </div>
-        <div className="cc-row">
-          <button className="cc-btn cc-btn-sm" disabled={saving} onClick={() => save(false)}>保存编排</button>
-          <button className="cc-btn cc-btn-primary cc-btn-sm" disabled={saving} onClick={() => save(true)}>
-            {meta.status === 'published' ? '保存并保持发布' : '保存并发布'}
-          </button>
         </div>
       </div>
 
@@ -294,6 +300,29 @@ function CaseEditor({ caseId, onBack }: { caseId: string; onBack: () => void }) 
           </div>
         ))}
       </div>
+
+      <div
+        className="cc-panel"
+        style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10 }}
+      >
+        <button
+          type="button"
+          className="cc-btn"
+          disabled={saving}
+          onClick={() => void save('draft')}
+        >
+          {saving ? '保存中…' : '保存为草稿'}
+        </button>
+        <button
+          type="button"
+          className="cc-btn cc-btn-primary"
+          disabled={saving}
+          onClick={() => void save('published')}
+        >
+          {saving ? '保存中…' : '保存并发布'}
+        </button>
+      </div>
+
       <CcToast msg={toast} />
     </div>
   );

@@ -37,7 +37,6 @@ const LiveClassroomView = lazy(() =>
 );
 const PluginView = lazy(() => import('./PluginView').then((m) => ({ default: m.PluginView })));
 const CourseManagement = lazy(() => import('./CourseManagement').then((m) => ({ default: m.CourseManagement })));
-const ClassesView = lazy(() => import('./classes/ClassesView').then((m) => ({ default: m.ClassesView })));
 const TimetableView = lazy(() => import('./TimetableView').then((m) => ({ default: m.TimetableView })));
 const AdminDirectoryView = lazy(() => import('./AdminDirectoryView').then((m) => ({ default: m.AdminDirectoryView })));
 const ComputerLabView = lazy(() => import('./ComputerLabView').then((m) => ({ default: m.ComputerLabView })));
@@ -269,7 +268,9 @@ export function TeacherView(_props: TeacherViewProps = {}) {
                 ) : teacherTab === 'live_class' ? null : teacherTab === 'plugins' ? (
                   <PluginView />
                 ) : teacherTab === 'classes_detail' ? (
-                  <ClassesView />
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <AiupClassesPage />
+                  </div>
                 ) : teacherTab === 'timetable' ? (
                   <TimetableView />
                 ) : teacherTab.startsWith('admin_') ? (

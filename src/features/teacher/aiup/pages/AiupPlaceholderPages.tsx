@@ -183,8 +183,16 @@ export function AiupPointsPage() {
 
 /* ── 实训工具 ───────────────────────────────────────────────────────────── */
 
-const TOOLS = [
-  { name: '漫剧引擎', tag: '漫', status: '在线' },
+type LabTool = {
+  name: string;
+  tag: string;
+  status: string;
+  note?: string;
+  url?: string;
+};
+
+const TOOLS: LabTool[] = [
+  { name: '艾漫平台', tag: '艾', status: '在线', url: 'https://aiiama.com' },
   { name: '火山剧创', tag: '剧', status: '在线', note: '使用说明' },
   { name: '即梦', tag: '梦', status: '在线' },
 ];
@@ -206,10 +214,6 @@ export function AiupLabPage() {
           </button>
         </div>
 
-        <div className="aiup-card aiup-card-pad" style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.8 }}>
-          当前为 AIGC 赛道。在线工具可直接打开，本地工具提供安装与配置指引；可在顶部切换已授权赛道。
-        </div>
-
         <div className="aiup-card aiup-card-pad">
           <h3 className="aiup-section-title">实训工具 {TOOLS.length}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
@@ -228,7 +232,13 @@ export function AiupLabPage() {
                 <button
                   type="button"
                   className="aiup-btn aiup-btn-secondary"
-                  onClick={() => addToast(t.name, '外部工具尚未接入，当前为静态占位。', 'info')}
+                  onClick={() => {
+                    if (t.url) {
+                      window.open(t.url, '_blank', 'noopener,noreferrer');
+                      return;
+                    }
+                    addToast(t.name, '外部工具尚未接入，当前为静态占位。', 'info');
+                  }}
                 >
                   打开
                 </button>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TrendingUp, ClipboardList, BarChart2, BookOpen, CalendarClock, Award, Sparkles, Globe } from 'lucide-react';
+import { TrendingUp, ClipboardList, BarChart2, BookOpen, CalendarClock, Award, Sparkles, Globe, Users } from 'lucide-react';
 import { StudentDashboardHeader } from './StudentDashboardHeader';
 import { StudentRollCallAlarms } from './StudentRollCallAlarms';
 import { StudentCourseProgressList } from './StudentCourseProgressList';
@@ -46,6 +46,8 @@ export interface StudentDashboardPanelProps {
   onOpenAssessments?: () => void;
   /** 打开课程中心（视频课程 + 项目案例）全屏视图 */
   onOpenLearn?: () => void;
+  /** 打开「我的班级」全屏视图 */
+  onOpenClasses?: () => void;
   /** 打开系统资源库弹窗（学生端顶部入口已隐藏，改由本页卡片进入）。 */
   onOpenResourceLibrary?: () => void;
   /** Gitee Issue IKW5KV：教师配置的生效策略；缺省表示不限制。 */
@@ -70,6 +72,7 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
     setSubAssignmentTab,
     onOpenAssessments,
     onOpenLearn,
+    onOpenClasses,
     onOpenResourceLibrary,
     studentUiPolicy = null,
   } = props;
@@ -349,30 +352,56 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
         <StudentActiveClassBanner activeSession={activeSession} lang={lang} onReturn={returnToActiveClass} />
       )}
 
-      {/* 课程中心入口：教师上传的视频课程与分步项目案例 */}
-      {onOpenLearn && (
-        <button
-          type="button"
-          onClick={onOpenLearn}
-          className="group flex w-full items-center gap-4 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-600 to-blue-500 px-5 py-4 text-left text-white shadow-sm transition hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
-        >
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-            <BookOpen size={22} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-base font-bold">
-              {lang === 'zh' ? '课程中心' : 'Learning Center'}
-            </span>
-            <span className="block truncate text-xs text-white/80">
-              {lang === 'zh'
-                ? '视频课程随时学，项目案例按步骤动手做，学习进度自动保存'
-                : 'Video lessons and step-by-step projects, progress saved automatically'}
-            </span>
-          </span>
-          <span className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold transition group-hover:bg-white/25">
-            {lang === 'zh' ? '进入学习 →' : 'Open →'}
-          </span>
-        </button>
+      {(onOpenClasses || onOpenLearn) && (
+        <div className="grid gap-3 md:grid-cols-2 sm:gap-4">
+          {onOpenClasses && (
+            <button
+              type="button"
+              onClick={onOpenClasses}
+              className="group flex w-full items-center gap-4 rounded-2xl border border-indigo-100 bg-white px-5 py-4 text-left text-slate-900 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <Users size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-bold">
+                  {lang === 'zh' ? '我的班级' : 'My Classes'}
+                </span>
+                <span className="block truncate text-xs text-slate-500">
+                  {lang === 'zh' ? '查看班级信息和老师推送给本班的课程' : 'View your classes and assigned courses'}
+                </span>
+              </span>
+              <span className="shrink-0 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-600 transition group-hover:bg-indigo-100">
+                {lang === 'zh' ? '查看 →' : 'Open →'}
+              </span>
+            </button>
+          )}
+
+          {onOpenLearn && (
+            <button
+              type="button"
+              onClick={onOpenLearn}
+              className="group flex w-full items-center gap-4 rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-600 to-blue-500 px-5 py-4 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                <BookOpen size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-bold">
+                  {lang === 'zh' ? '课程中心' : 'Learning Center'}
+                </span>
+                <span className="block truncate text-xs text-white/80">
+                  {lang === 'zh'
+                    ? '视频课程随时学，项目案例按步骤动手做，学习进度自动保存'
+                    : 'Video lessons and step-by-step projects, progress saved automatically'}
+                </span>
+              </span>
+              <span className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold transition group-hover:bg-white/25">
+                {lang === 'zh' ? '进入学习 →' : 'Open →'}
+              </span>
+            </button>
+          )}
+        </div>
       )}
 
       {/* 1. 身份头：左侧欢迎语，右侧「进入课节」+ 首页 tab */}

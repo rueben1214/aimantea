@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Eye, Trash2, Users } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Eye, Filter, Trash2, Users, X } from 'lucide-react';
 import { ccApi } from '../api';
 import TeacherPreview from './TeacherPreview';
 import './../course-center.css';
@@ -35,6 +35,8 @@ export default function TeacherAssignmentsPanel({
   const [items, setItems] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'course' | 'case'>('all');
+  const [courseFilter, setCourseFilter] = useState('all');
+  const [classFilter, setClassFilter] = useState('all');
   const [preview, setPreview] = useState<{ type: 'course' | 'case'; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +57,47 @@ export default function TeacherAssignmentsPanel({
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  useEffect(() => {
+    setCourseFilter('all');
+    setClassFilter('all');
+  }, [filter]);
+
+  const courseOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) {
+      const key = `${item.resource_type}:${item.resource_id}`;
+      if (!map.has(key)) {
+        const typeLabel = item.resource_type === 'course' ? '视频课程' : '项目案例';
+        map.set(key, `${item.resource_title || '内容已删除'}（${typeLabel}）`);
+      }
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [items]);
+
+  const classOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) {
+      if (!map.has(item.class_id)) {
+        map.set(item.class_id, item.class_name || '未知班级');
+      }
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [items]);
+
+  const visibleItems = useMemo(() => {
+    return items.filter((item) => {
+      if (courseFilter !== 'all' && `${item.resource_type}:${item.resource_id}` !== courseFilter) {
+        return false;
+      }
+      if (classFilter !== 'all' && item.class_id !== classFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [items, courseFilter, classFilter]);
+
+  const hasAdvancedFilter = courseFilter !== 'all' || classFilter !== 'all';
 
   const remove = async (a: Assignment) => {
     if (!window.confirm(`确定将「${a.resource_title || '该内容'}」从班级「${a.class_name || ''}」移除吗？\n移除后学生将不能继续访问，历史学习进度会保留。`)) return;
@@ -99,12 +142,116 @@ export default function TeacherAssignmentsPanel({
       <div className="cc-root">
         {error && <div className="cc-assign-error" style={{ marginBottom: 12 }}>{error}</div>}
 
+        {!loading && items.length > 0 && (
+          <div
+            className="cc-row"
+            style={{ marginBottom: 14, alignItems: 'flex-end', gap: 12 }}
+          >
+            <label style={{ width: 260, maxWidth: '100%' }}>
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  marginBottom: 6,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#4e5969',
+                }}
+              >
+                <Filter size={13} />
+                按课程筛选
+              </span>
+              <select
+                className="cc-select"
+                value={courseFilter}
+                onChange={(e) => setCourseFilter(e.target.value)}
+                aria-label="按课程筛选"
+              >
+                <option value="all">全部课程 / 案例</option>
+                {courseOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label style={{ width: 220, maxWidth: '100%' }}>
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  marginBottom: 6,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#4e5969',
+                }}
+              >
+                <Users size={13} />
+                按班级筛选
+              </span>
+              <select
+                className="cc-select"
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                aria-label="按班级筛选"
+              >
+                <option value="all">全部班级</option>
+                {classOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {hasAdvancedFilter && (
+              <button
+                type="button"
+                className="cc-btn cc-btn-sm"
+                onClick={() => {
+                  setCourseFilter('all');
+                  setClassFilter('all');
+                }}
+              >
+                <X size={13} />
+                清除筛选
+              </button>
+            )}
+
+            <div className="cc-spacer" />
+            <small style={{ color: '#86909c', paddingBottom: 9 }}>
+              显示 {visibleItems.length} / {items.length} 条
+            </small>
+          </div>
+        )}
+
         {loading ? (
           <div className="cc-empty">加载中…</div>
         ) : items.length === 0 ? (
           <div className="cc-empty">
             <div className="cc-empty-title">还没有推送记录</div>
             <div>点击右上角「开设课程」，选择课程资源和教学班后推送给学生。</div>
+          </div>
+        ) : visibleItems.length === 0 ? (
+          <div className="cc-empty">
+            <div className="cc-empty-title">没有符合筛选条件的推送记录</div>
+            <div>可以清除课程或班级筛选后查看全部记录。</div>
+            {hasAdvancedFilter && (
+              <button
+                type="button"
+                className="cc-btn cc-btn-sm"
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  setCourseFilter('all');
+                  setClassFilter('all');
+                }}
+              >
+                清除筛选
+              </button>
+            )}
           </div>
         ) : (
           <div className="cc-push-table-wrap">
@@ -118,7 +265,7 @@ export default function TeacherAssignmentsPanel({
                 </tr>
               </thead>
               <tbody>
-                {items.map((a) => (
+                {visibleItems.map((a) => (
                   <tr key={a.id}>
                     <td>
                       <div className="cc-push-resource">

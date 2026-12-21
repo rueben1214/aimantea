@@ -45,6 +45,20 @@ describe('RosterService 领域服务单元测试 (E3 深化)', () => {
       expect(found?.lab_id).toBe(testLabId);
     });
 
+    it('禁止创建或重命名为同名班级（忽略首尾空格和大小写）', () => {
+      const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const className = `唯一班级_${suffix}`;
+      const firstId = service.createClass(className);
+
+      expect(() => service.createClass(`  ${className.toLowerCase()}  `)).toThrowError(/已存在同名班级/);
+
+      const secondId = service.createClass(`其他班级_${suffix}`);
+      expect(() => service.updateClass(secondId, className)).toThrowError(/已存在同名班级/);
+
+      service.deleteClassCascade(firstId);
+      service.deleteClassCascade(secondId);
+    });
+
     it('应能正确获取与生成班级加入口令', () => {
       const clsId = service.createClass('高二(2)班');
       const passcodeInfo = service.getClassPasscode(clsId);
@@ -379,6 +393,38 @@ describe('RosterService 领域服务单元测试 (E3 深化)', () => {
       expect(res2.results[0].status).toBe('enrolled_existing');
 
       service.deleteClassCascade(clsId);
+    });
+
+    it('同一学号可以加入多个班级且始终复用同一个学生账号', () => {
+      const clsA = service.createClass(`学号多班A_${rand()}`);
+      const clsB = service.createClass(`学号多班B_${rand()}`);
+      const number = `STU_MULTI_CLASS_${rand()}`;
+
+      const first = service.bulkEnrollStudents(clsA, [{ name: '多班同学', student_number: number }]);
+      const second = service.bulkEnrollStudents(clsB, [{ name: '多班同学', student_number: number }]);
+
+      expect(first.results[0].status).toBe('created_and_enrolled');
+      expect(second.results[0].status).toBe('enrolled_existing');
+      expect(second.results[0].id).toBe(first.results[0].id);
+
+      const studentsA = service.getClassStudents(clsA);
+      const studentsB = service.getClassStudents(clsB);
+      expect(studentsA).toHaveLength(1);
+      expect(studentsB).toHaveLength(1);
+      expect(studentsA[0].id).toBe(first.results[0].id);
+      expect(studentsB[0].id).toBe(first.results[0].id);
+
+      const enrolledClasses = service.listClasses(
+        { page: 1, pageSize: 1000, isAll: true } as any,
+        { mode: 'enrolled', userId: number },
+      );
+      const classIds = enrolledClasses.data.map((c) => c.id);
+      expect(classIds).toContain(clsA);
+      expect(classIds).toContain(clsB);
+
+      service.deleteClassCascade(clsA);
+      service.deleteClassCascade(clsB);
+      service.deleteStudentCascade(first.results[0].id);
     });
   });
 

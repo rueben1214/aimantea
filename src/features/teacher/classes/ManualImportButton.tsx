@@ -9,10 +9,12 @@ export type ManualImportResult = {
 
 export interface ManualImportButtonProps {
   lang: 'zh' | 'en';
+  size?: 'sm' | 'md';
   onImportFile: (file: File) => Promise<ManualImportResult>;
 }
 
-export function ManualImportButton({ lang, onImportFile }: ManualImportButtonProps) {
+export function ManualImportButton({ lang, size = 'sm', onImportFile }: ManualImportButtonProps) {
+  const iconSize = size === 'md' ? 15 : 14;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
 
@@ -39,9 +41,10 @@ export function ManualImportButton({ lang, onImportFile }: ManualImportButtonPro
         lang={lang}
         tone="indigo"
         templateType="class"
+        size={size}
         mainDisabled={importing}
-        icon={importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-        label={lang === 'zh' ? '手动导入数据' : 'Manual Import'}
+        icon={importing ? <Loader2 size={iconSize} className="animate-spin" /> : <Upload size={iconSize} />}
+        label={lang === 'zh' ? '批量导入数据' : 'Bulk Import'}
         arrowLabel={lang === 'zh' ? '下载班级导入模板' : 'Download class template'}
         onMainClick={() => fileInputRef.current?.click()}
       />

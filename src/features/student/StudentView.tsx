@@ -19,12 +19,17 @@ const StudentAssessmentsView = lazy(() =>
 const StudentLearnCenter = lazy(() =>
   import('../course-center/student/StudentLearnCenter').then((m) => ({ default: m.default })),
 );
+const StudentMyClasses = lazy(() => import('./StudentMyClasses'));
 
 export function StudentView() {
   /** Issue #122：「我的测评」全屏视图（不改动 studentViewStatus 联合类型，避免波及 6 处调用方） */
   const [assessmentsOpen, setAssessmentsOpen] = useState(false);
   /** 课程中心（视频课程 + 项目案例）全屏视图 */
   const [learnOpen, setLearnOpen] = useState(false);
+  const [learnClassId, setLearnClassId] = useState<string | null>(null);
+  const [learnClassName, setLearnClassName] = useState<string>('');
+  /** 我的班级全屏视图 */
+  const [classesOpen, setClassesOpen] = useState(false);
   // C1-R3: 全部数据经 AppDataContext 取用（不再经 AppShell props 透传）
   const {
     students,
@@ -84,6 +89,19 @@ export function StudentView() {
 
   const studentLayout = useThemeStore((s) => s.resolvedLayouts.student);
 
+  const openLearnCenter = (classId: string | null = null, className = '') => {
+    setLearnClassId(classId);
+    setLearnClassName(className);
+    setClassesOpen(false);
+    setLearnOpen(true);
+  };
+
+  const closeLearnCenter = () => {
+    setLearnOpen(false);
+    setLearnClassId(null);
+    setLearnClassName('');
+  };
+
   return (
     <div
       data-testid="student-view-root"
@@ -114,8 +132,21 @@ export function StudentView() {
             </div>
           }
         >
-          {learnOpen ? (
-            <StudentLearnCenter onExit={() => setLearnOpen(false)} />
+          {classesOpen ? (
+            <StudentMyClasses
+              onExit={() => setClassesOpen(false)}
+              onStudyClass={(classId, className) => openLearnCenter(classId, className)}
+            />
+          ) : learnOpen ? (
+            <StudentLearnCenter
+              onExit={closeLearnCenter}
+              initialClassId={learnClassId}
+              initialClassName={learnClassName}
+              onBackToClasses={learnClassId ? () => {
+                closeLearnCenter();
+                setClassesOpen(true);
+              } : undefined}
+            />
           ) : assessmentsOpen ? (
             <StudentAssessmentsView
               lang={lang as 'zh' | 'en'}
@@ -191,7 +222,8 @@ export function StudentView() {
               setQuizStudentAnswers={setQuizStudentAnswers}
               setSubAssignmentTab={(tab: any) => setSubAssignmentTab(tab)}
               onOpenAssessments={() => setAssessmentsOpen(true)}
-              onOpenLearn={() => setLearnOpen(true)}
+              onOpenLearn={() => openLearnCenter()}
+              onOpenClasses={() => setClassesOpen(true)}
               onOpenResourceLibrary={() => setIsSystemResourceLibraryOpen?.(true)}
               studentUiPolicy={studentUiPolicy}
             />

@@ -683,10 +683,23 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
     const where: string[] = [];
     const params: unknown[] = [];
 
-    // 课程资源本身全员共享，但推送记录按操作教师隔离；管理员保留全校视图。
+    // 管理员保留全校视图；普通教师可见自己操作的推送，以及推送到自己负责班级的记录。
+    // 这样管理员替教师推送后，负责教师账号的「正在教学」和课程计数不会丢失。
     if (!isAdministrator(session)) {
-      where.push('a.assigned_by = ?');
-      params.push(session.userId || session.username || '');
+      const actorId = session.userId || session.username || '';
+      const username = session.username || '';
+      where.push(`(
+        a.assigned_by = ?
+        OR EXISTS (
+          SELECT 1 FROM classes owned
+           WHERE owned.id = a.class_id
+             AND (
+               owned.owner_user_id = ?
+               OR (? <> '' AND owned.owner_user_id = ?)
+             )
+        )
+      )`);
+      params.push(actorId, actorId, username, username);
     }
     if (resourceType === 'course' || resourceType === 'case') {
       where.push('a.resource_type = ?');
@@ -722,9 +735,17 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
                   WHEN 'case' THEN tc.status
                 END AS resource_status,
                 CASE a.resource_type
+                  WHEN 'course' THEN c.category
+                  WHEN 'case' THEN tc.category
+                END AS category,
+                CASE a.resource_type
                   WHEN 'course' THEN (SELECT COUNT(*) FROM library_lessons l WHERE l.course_id = a.resource_id)
                   WHEN 'case' THEN (SELECT COUNT(*) FROM case_steps s WHERE s.case_id = a.resource_id)
-                END AS item_count
+                END AS item_count,
+                CASE a.resource_type
+                  WHEN 'course' THEN (SELECT COUNT(*) FROM library_manuals m WHERE m.course_id = a.resource_id)
+                  ELSE 0
+                END AS manual_count
            FROM course_class_assignments a
            LEFT JOIN classes cl ON cl.id = a.class_id
            LEFT JOIN users u ON u.id = a.assigned_by
@@ -800,24 +821,29 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   app.get('/api/course-center/courses', requireAuth(), (req, res) => {
     const session = (req as unknown as { session: AccessSession }).session;
     const studentId = resolveStudentId(session);
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
 
     if (session?.role === 'student') {
+      const params: string[] = [studentId];
+      const classFilter = classId ? ' AND a.class_id = ?' : '';
+      if (classId) params.push(classId);
       const courses = db()
         .prepare(
           `SELECT c.id,c.title,c.subtitle,c.category,c.summary,c.cover_asset_id,c.updated_at,
                   (SELECT COUNT(*) FROM library_lessons l WHERE l.course_id=c.id) AS lesson_count,
                   GROUP_CONCAT(DISTINCT cl.name) AS class_names,
+                  GROUP_CONCAT(DISTINCT a.class_id) AS class_ids,
                   MAX(a.created_at) AS assigned_at
              FROM library_courses c
              JOIN course_class_assignments a
                ON a.resource_type='course' AND a.resource_id=c.id
              JOIN classes cl ON cl.id=a.class_id
              JOIN class_students cs ON cs.class_id=a.class_id AND cs.student_id=?
-            WHERE c.status='published'
+            WHERE c.status='published'${classFilter}
             GROUP BY c.id
             ORDER BY assigned_at DESC, c.updated_at DESC`,
         )
-        .all(studentId);
+        .all(...params);
       return res.json({ courses });
     }
 
@@ -859,24 +885,29 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
   app.get('/api/course-center/cases', requireAuth(), (req, res) => {
     const session = (req as unknown as { session: AccessSession }).session;
     const studentId = resolveStudentId(session);
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
 
     if (session?.role === 'student') {
+      const params: string[] = [studentId];
+      const classFilter = classId ? ' AND a.class_id = ?' : '';
+      if (classId) params.push(classId);
       const cases = db()
         .prepare(
           `SELECT c.id,c.title,c.category,c.summary,c.cover_asset_id,c.tags,c.updated_at,
                   (SELECT COUNT(*) FROM case_steps s WHERE s.case_id=c.id) AS step_count,
                   GROUP_CONCAT(DISTINCT cl.name) AS class_names,
+                  GROUP_CONCAT(DISTINCT a.class_id) AS class_ids,
                   MAX(a.created_at) AS assigned_at
              FROM teaching_cases c
              JOIN course_class_assignments a
                ON a.resource_type='case' AND a.resource_id=c.id
              JOIN classes cl ON cl.id=a.class_id
              JOIN class_students cs ON cs.class_id=a.class_id AND cs.student_id=?
-            WHERE c.status='published'
+            WHERE c.status='published'${classFilter}
             GROUP BY c.id
             ORDER BY assigned_at DESC, c.updated_at DESC`,
         )
-        .all(studentId)
+        .all(...params)
         .map((r: any) => ({ ...r, tags: parseJsonArray(r.tags) }));
       return res.json({ cases });
     }

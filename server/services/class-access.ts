@@ -140,8 +140,15 @@ export function studentEnrolled(
   const sid = studentActorId(session);
   if (!sid || !classId) return false;
   const row = db
-    .prepare('SELECT 1 AS ok FROM class_students WHERE class_id = ? AND student_id = ? LIMIT 1')
-    .get(classId, sid) as { ok: number } | undefined;
+    .prepare(
+      `SELECT 1 AS ok
+         FROM class_students cs
+         LEFT JOIN students s ON s.id = cs.student_id
+        WHERE cs.class_id = ?
+          AND (cs.student_id = ? OR s.student_number = ?)
+        LIMIT 1`,
+    )
+    .get(classId, sid, sid) as { ok: number } | undefined;
   return !!row;
 }
 
@@ -200,9 +207,14 @@ export function accessibleClassIds(db: Database.Database, session: AccessSession
   }
   const sid = studentActorId(session);
   if (!sid) return [];
-  const rows = db.prepare('SELECT class_id AS id FROM class_students WHERE student_id = ?').all(sid) as {
-    id: string;
-  }[];
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT cs.class_id AS id
+         FROM class_students cs
+         LEFT JOIN students s ON s.id = cs.student_id
+        WHERE cs.student_id = ? OR s.student_number = ?`,
+    )
+    .all(sid, sid) as { id: string }[];
   return rows.map((row) => row.id);
 }
 

@@ -255,8 +255,9 @@ export function useSessionSlice({ lang, addToast, fetchStudents }: SessionSliceP
           appStore.getState().setCourseEditingLessonId(edit);
         }
       }
-      // classes 深链：写入定位状态，由 ClassesView 挂载后复用 host:navigate 权威处理器消费。
-      if (route.tab === 'classes') {
+      // classes 深链：写入定位状态，由班级详情工作区消费。
+      // classes_detail 是旧版班级页路由，保留同样的参数恢复能力。
+      if (route.tab === 'classes' || route.tab === 'classes_detail') {
         const locate: TeacherRouteLocate = {};
         if (route.classId) locate.classId = route.classId;
         if (route.subTab) locate.subTab = route.subTab;
@@ -288,7 +289,9 @@ export function useSessionSlice({ lang, addToast, fetchStudents }: SessionSliceP
     const desired = encodeTeacherRoute({
       tab: teacherTab,
       ...(teacherTab === 'courses' && courseEditingLessonId ? { edit: courseEditingLessonId } : {}),
-      ...(teacherTab === 'classes' && teacherRouteLocate ? teacherRouteLocate : {}),
+      ...((teacherTab === 'classes' || teacherTab === 'classes_detail') && teacherRouteLocate
+        ? teacherRouteLocate
+        : {}),
     });
     if (window.location.hash === desired) return;
     // tab 切换写入历史；仅页内定位参数变化静默替换，避免污染前进/后退栈
