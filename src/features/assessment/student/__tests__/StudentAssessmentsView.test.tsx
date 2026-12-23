@@ -148,10 +148,12 @@ describe('Issue #122 · 学生端我的测评', () => {
     expect(closedBtn.textContent).toContain('已截止');
   });
 
-  it('空态给出提示', async () => {
+  it('空态给出提示，内嵌学生外壳时使用外置标题和类型筛选', async () => {
     stubFetch({ 'GET /api/me/assessments': () => ({ items: [] }) });
-    render(<StudentAssessmentsView lang="zh" />);
-    expect(await screen.findByText('暂无待完成测评')).toBeTruthy();
+    render(<StudentAssessmentsView lang="zh" embedded />);
+    expect(screen.getByRole('heading', { level: 1, name: '测评中心' })).toBeTruthy();
+    expect(screen.getByText('类型筛选')).toBeTruthy();
+    expect(await screen.findByText('暂无测评')).toBeTruthy();
   });
 
   it('开始作答 → 渲染各题型作答控件', async () => {

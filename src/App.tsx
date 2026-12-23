@@ -44,6 +44,7 @@ export default function App() {
     stageTitleParam,
     stageLangParam,
     activeRole,
+    isStudentTabMode,
     selectedLesson,
     lessons,
     profileOpen,
@@ -147,8 +148,9 @@ export default function App() {
     );
   }
 
-  // 教师与管理员共用 AI-UP 工作台外壳；管理员能力通过侧边栏权限管理和管理页面进入。
-  const isAiupGrow = activeRole === 'teacher';
+  // 教师/管理员与普通学生共用 AI-UP 视觉体系；直播课、教师模拟预览仍保留旧课堂外壳。
+  const isStudentAiupShell = activeRole === 'student' && !isStudentTabMode;
+  const isAiupGrow = activeRole === 'teacher' || isStudentAiupShell;
 
   return (
     <AcademicYearProvider>
@@ -210,7 +212,7 @@ export default function App() {
                   tabIndex={-1}
                   className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden outline-none"
                 >
-                  <AppShell activeRole={activeRole} />
+                  <AppShell activeRole={activeRole} studentAiup={isStudentAiupShell} />
                 </main>
 
                 {/* 全局底部状态栏（statusbar.item 扩展槽；无插件贡献时不渲染） */}
@@ -223,7 +225,7 @@ export default function App() {
               <AppModals />
 
               {/* 课堂随机提问/点名应答与学生端实时互动浮层 */}
-              <ClassroomOverlays />
+              <ClassroomOverlays suppressStudentInteractive={isStudentAiupShell} />
 
               {/* Real-time Toast Notifications */}
               <ToastContainer />

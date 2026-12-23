@@ -17,6 +17,8 @@ export interface ClassroomOverlaysProps {
   students?: any[];
   activeRole?: 'teacher' | 'student';
   isStudentLiveMode?: boolean;
+  /** 新版学生工作台：隐藏依赖旧课堂运行态的节奏反馈悬浮条。 */
+  suppressStudentInteractive?: boolean;
   liveStudentParam?: string | null;
   /** 全班专注锁定（full 模式）：学生端浮层内的自服务组件必须转为只读 */
   isInteractionLocked?: boolean;
@@ -96,6 +98,7 @@ export function ClassroomOverlays(props: ClassroomOverlaysProps) {
   const students = props.students ?? appData?.students ?? [];
   const activeRole = props.activeRole ?? appData?.activeRole ?? 'teacher';
   const isStudentLiveMode = props.isStudentLiveMode ?? appData?.isStudentLiveMode ?? false;
+  const suppressStudentInteractive = props.suppressStudentInteractive ?? false;
   const liveStudentParam =
     props.liveStudentParam !== undefined ? props.liveStudentParam : (appData?.liveStudentParam ?? null);
   const isInteractionLocked =
@@ -202,7 +205,7 @@ export function ClassroomOverlays(props: ClassroomOverlaysProps) {
       )}
 
       {/* 学生端实时互动浮层 (Pacing Signals, Quick Polls, Buzzer, 60s Exit Ticket) */}
-      {(activeRole === 'student' || isStudentLiveMode) && (
+      {(activeRole === 'student' || isStudentLiveMode) && !suppressStudentInteractive && (
         <StudentInteractiveOverlay
           lessonId={selectedLesson}
           studentId={activeStudentId || liveStudentParam || undefined}

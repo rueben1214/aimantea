@@ -9,31 +9,67 @@ export default function StudentLearnCenter({
   initialClassId = null,
   initialClassName = '',
   onBackToClasses,
+  embedded = false,
 }: {
-  onExit: () => void;
+  onExit?: () => void;
   initialClassId?: string | null;
   initialClassName?: string;
   onBackToClasses?: () => void;
+  embedded?: boolean;
 }) {
   const [view, setView] = useState<View>({ name: 'home' });
 
   return (
-    <div className="cc-root" style={{ minHeight: '100vh', background: '#f6f8fb', padding: '18px 26px 60px' }}>
-      <div className="cc-toolbar" style={{ maxWidth: 1240, margin: '0 auto 18px' }}>
-        <div className="cc-row">
-          {view.name !== 'home' && (
-            <button className="cc-btn cc-btn-sm" onClick={() => setView({ name: 'home' })}>← 返回课程中心</button>
-          )}
-          {view.name === 'home' && initialClassId && onBackToClasses && (
-            <button className="cc-btn cc-btn-sm" onClick={onBackToClasses}>← 返回我的班级</button>
-          )}
-          <div style={{ fontSize: 20, fontWeight: 900 }}>
-            {initialClassId && initialClassName ? `${initialClassName} · 课程` : '课程中心'}
+    <div
+      className="cc-root"
+      style={
+        embedded
+          ? { minHeight: '100%', background: 'transparent', padding: '24px 28px 40px' }
+          : { minHeight: '100vh', background: '#f6f8fb', padding: '18px 26px 60px' }
+      }
+    >
+      {embedded ? (
+        <div
+          className="aiup-page-title-row"
+          style={{ maxWidth: 1280, margin: '0 auto 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            {view.name !== 'home' && (
+              <button className="cc-btn cc-btn-sm" onClick={() => setView({ name: 'home' })}>← 返回课程中心</button>
+            )}
+            {view.name === 'home' && initialClassId && onBackToClasses && (
+              <button className="cc-btn cc-btn-sm" onClick={onBackToClasses}>← 返回我的班级</button>
+            )}
+            <h1
+              className="aiup-page-title"
+              style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.6px', lineHeight: 1.25 }}
+            >
+              {initialClassId && initialClassName ? `${initialClassName} · 课程` : '课程资源'}
+            </h1>
           </div>
+          {onExit && (
+            <button className="cc-btn cc-btn-sm" onClick={onExit}>退出学习中心</button>
+          )}
         </div>
-        <button className="cc-btn cc-btn-sm" onClick={onExit}>退出学习中心</button>
-      </div>
-      <div style={{ maxWidth: 1240, margin: '0 auto' }}>
+      ) : (
+        <div className="cc-toolbar" style={{ maxWidth: 1240, margin: '0 auto 18px' }}>
+          <div className="cc-row">
+            {view.name !== 'home' && (
+              <button className="cc-btn cc-btn-sm" onClick={() => setView({ name: 'home' })}>← 返回课程中心</button>
+            )}
+            {view.name === 'home' && initialClassId && onBackToClasses && (
+              <button className="cc-btn cc-btn-sm" onClick={onBackToClasses}>← 返回我的班级</button>
+            )}
+            <div style={{ fontSize: 20, fontWeight: 900 }}>
+              {initialClassId && initialClassName ? `${initialClassName} · 课程` : '课程资源'}
+            </div>
+          </div>
+          {onExit && (
+            <button className="cc-btn cc-btn-sm" onClick={onExit}>退出学习中心</button>
+          )}
+        </div>
+      )}
+      <div style={{ maxWidth: embedded ? 1280 : 1240, margin: '0 auto' }}>
         {view.name === 'home' && (
           <LearnHome
             classId={initialClassId}

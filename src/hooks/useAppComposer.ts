@@ -231,6 +231,7 @@ export function useAppComposer() {
     handleLoginSuccess: session.handleLoginSuccess,
     handleLogout: session.handleLogout,
     isStageDisplayMode: session.isStageDisplayMode,
+    isStudentTabMode: session.isStudentTabMode,
     stageLessonParam: session.stageLessonParam,
     stageTitleParam: session.stageTitleParam,
     stageLangParam: session.stageLangParam,

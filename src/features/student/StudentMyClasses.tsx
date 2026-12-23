@@ -13,9 +13,11 @@ type StudentClass = {
 export default function StudentMyClasses({
   onExit,
   onStudyClass,
+  embedded = false,
 }: {
-  onExit: () => void;
+  onExit?: () => void;
   onStudyClass: (classId: string, className: string) => void;
+  embedded?: boolean;
 }) {
   const [classes, setClasses] = useState<StudentClass[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,18 +44,47 @@ export default function StudentMyClasses({
   }, [load]);
 
   return (
-    <div className="cc-root" style={{ minHeight: '100vh', background: '#f6f8fb', padding: '18px 26px 60px' }}>
-      <div className="cc-toolbar" style={{ maxWidth: 1240, margin: '0 auto 18px' }}>
-        <div className="cc-row">
-          <button type="button" className="cc-btn cc-btn-sm" onClick={onExit}>
-            <ArrowLeft size={14} />
-            返回首页
-          </button>
-          <div style={{ fontSize: 20, fontWeight: 900 }}>我的班级</div>
+    <div
+      className="cc-root"
+      style={
+        embedded
+          ? { minHeight: '100%', background: 'transparent', padding: '24px 28px 40px' }
+          : { minHeight: '100vh', background: '#f6f8fb', padding: '18px 26px 60px' }
+      }
+    >
+      {embedded ? (
+        <div
+          className="aiup-page-title-row"
+          style={{ maxWidth: 1280, margin: '0 auto 20px', display: 'flex', alignItems: 'center', gap: 12 }}
+        >
+          {onExit && (
+            <button type="button" className="cc-btn cc-btn-sm" onClick={onExit}>
+              <ArrowLeft size={14} />
+              返回首页
+            </button>
+          )}
+          <h1
+            className="aiup-page-title"
+            style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.6px', lineHeight: 1.25 }}
+          >
+            我的班级
+          </h1>
         </div>
-      </div>
+      ) : (
+        <div className="cc-toolbar" style={{ maxWidth: 1240, margin: '0 auto 18px' }}>
+          <div className="cc-row">
+            {onExit && (
+              <button type="button" className="cc-btn cc-btn-sm" onClick={onExit}>
+                <ArrowLeft size={14} />
+                返回首页
+              </button>
+            )}
+            <div style={{ fontSize: 20, fontWeight: 900 }}>我的班级</div>
+          </div>
+        </div>
+      )}
 
-      <div style={{ maxWidth: 1240, margin: '0 auto' }}>
+      <div style={{ maxWidth: embedded ? 1280 : 1240, margin: '0 auto' }}>
         {loading ? (
           <div className="cc-empty">加载中…</div>
         ) : error ? (

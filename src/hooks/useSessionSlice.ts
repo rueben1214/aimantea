@@ -241,7 +241,7 @@ export function useSessionSlice({ lang, addToast, fetchStudents }: SessionSliceP
   const isFirstMountRef = useRef(true);
 
   useEffect(() => {
-    if (isStudentTabMode || isStageDisplayMode) return;
+    if (isStudentTabMode || isStageDisplayMode || activeRole === 'student') return;
     const applyRoute = () => {
       const route = decodeTeacherRoute(window.location.hash);
       if (!route.tab) return;
@@ -272,11 +272,11 @@ export function useSessionSlice({ lang, addToast, fetchStudents }: SessionSliceP
     applyRoute();
     window.addEventListener('hashchange', applyRoute);
     return () => window.removeEventListener('hashchange', applyRoute);
-  }, [setTeacherTab, isStudentTabMode, isStageDisplayMode]);
+  }, [setTeacherTab, isStudentTabMode, isStageDisplayMode, activeRole]);
 
   // Write the full route back into the URL hash so the address bar shows it.
   useEffect(() => {
-    if (isStudentTabMode || isStageDisplayMode) return;
+    if (isStudentTabMode || isStageDisplayMode || activeRole === 'student') return;
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
       const initialFromUrl = decodeTeacherRoute(window.location.hash);
@@ -301,7 +301,14 @@ export function useSessionSlice({ lang, addToast, fetchStudents }: SessionSliceP
     } else {
       window.location.hash = desired;
     }
-  }, [teacherTab, courseEditingLessonId, teacherRouteLocate, isStudentTabMode, isStageDisplayMode]);
+  }, [
+    teacherTab,
+    courseEditingLessonId,
+    teacherRouteLocate,
+    isStudentTabMode,
+    isStageDisplayMode,
+    activeRole,
+  ]);
 
   const [isTourOpen, setIsTourOpen] = useState(false);
   const dismissedTourUsersRef = useRef<Set<string>>(new Set());

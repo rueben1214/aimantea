@@ -39,6 +39,15 @@ import type { EffectiveStudentUiPolicy } from '../../../../packages/core/student
 
 const EMPTY_STRING_LIST: readonly string[] = Object.freeze([]);
 
+const STUDENT_KIND_FILTERS = [
+  { id: 'all', zh: '全部', en: 'All' },
+  { id: 'quiz', zh: '测试', en: 'Quiz' },
+  { id: 'exam', zh: '考试', en: 'Exam' },
+  { id: 'survey', zh: '问卷', en: 'Survey' },
+] as const;
+
+type StudentKindFilter = (typeof STUDENT_KIND_FILTERS)[number]['id'];
+
 type View =
   | { mode: 'list' }
   | { mode: 'answering'; payload: StudentAttemptPayload; answers: Record<string, unknown> }
@@ -69,11 +78,14 @@ export function StudentAssessmentsView({
   lang,
   onExit,
   studentUiPolicy = null,
+  embedded = false,
 }: {
   lang: 'zh' | 'en';
   onExit?: () => void;
   /** 教师按班级/课节收敛的学生端可见性策略；缺省表示不限制。 */
   studentUiPolicy?: EffectiveStudentUiPolicy | null;
+  /** 嵌入新版学生 AI-UP 外壳：标题外置，内容使用教师测评中心同款卡片。 */
+  embedded?: boolean;
 }) {
   const zh = lang === 'zh';
   const hiddenPluginIds = (studentUiPolicy?.hiddenPlugins ?? EMPTY_STRING_LIST) as string[];
@@ -82,6 +94,7 @@ export function StudentAssessmentsView({
   const [entries, setEntries] = useState<StudentAssignmentEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<StudentKindFilter>('all');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -147,24 +160,161 @@ export function StudentAssessmentsView({
     );
   }
 
-  const pending = (entries ?? []).filter((e) => !e.completed);
-  const done = (entries ?? []).filter((e) => e.completed);
+  const visibleEntries = (entries ?? []).filter(
+    (entry) => kindFilter === 'all' || entry.kind === kindFilter,
+  );
+  const pending = visibleEntries.filter((e) => !e.completed);
+  const done = visibleEntries.filter((e) => e.completed);
+  const hasAnyEntry = (entries?.length ?? 0) > 0;
+
+  const refreshButton = (
+    <button
+      type="button"
+      onClick={() => void load()}
+      disabled={loading}
+      className="inline-flex items-center gap-1.5 rounded-xl border border-theme bg-surface px-3 py-1.5 text-xs font-semibold text-main disabled:opacity-50 cursor-pointer"
+    >
+      <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+      {zh ? '刷新' : 'Refresh'}
+    </button>
+  );
+
+  const kindFilterBar = (
+    <div className="flex flex-wrap items-center gap-2 border-b border-theme px-6 py-3">
+      <span className="text-xs font-semibold text-muted">{zh ? '类型筛选' : 'Filter by kind'}</span>
+      {STUDENT_KIND_FILTERS.map((kind) => {
+        const active = kindFilter === kind.id;
+        return (
+          <button
+            key={kind.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setKindFilter(kind.id)}
+            className={`rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+              active
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-theme bg-surface text-muted hover:text-main'
+            }`}
+          >
+            {zh ? kind.zh : kind.en}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const entriesContent = (
+    <div className={embedded ? 'space-y-5 p-6' : 'flex-1 space-y-5 overflow-y-auto p-5'}>
+      {entries === null && loading ? (
+        <p className="flex items-center gap-2 text-xs text-muted">
+          <Loader2 size={13} className="animate-spin" />
+          {zh ? '加载中…' : 'Loading…'}
+        </p>
+      ) : !hasAnyEntry ? (
+        <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+          <ClipboardList size={36} className="text-muted opacity-40" />
+          <p className="text-sm font-semibold text-main">{zh ? '暂无测评' : 'No assessments yet'}</p>
+          <p className="text-xs text-muted">
+            {zh ? '老师发布测评后会出现在这里。' : 'Published assessments will show up here.'}
+          </p>
+        </div>
+      ) : visibleEntries.length === 0 ? (
+        <div className="py-14 text-center text-xs text-muted">
+          {zh ? '当前类型下暂无测评。' : 'No assessments in this category.'}
+        </div>
+      ) : (
+        <>
+          <section aria-labelledby="pending-heading">
+            <h2 id="pending-heading" className="mb-2 text-xs font-bold text-main">
+              {zh ? '待完成' : 'To do'}（{pending.length}）
+            </h2>
+            {pending.length === 0 ? (
+              <p className="text-xs text-muted">{zh ? '没有待完成的测评。' : 'Nothing pending.'}</p>
+            ) : (
+              <ul data-testid="student-pending-list" className="space-y-2">
+                {pending.map((entry) => (
+                  <li key={entry.assignmentId}>
+                    <EntryCard
+                      entry={entry}
+                      lang={lang}
+                      disabled={loading}
+                      onOpen={() => void openEntry(entry)}
+                      hiddenPluginIds={hiddenPluginIds}
+                      hiddenExtensionIds={hiddenExtensionIds}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {done.length > 0 && (
+            <section aria-labelledby="done-heading">
+              <h2 id="done-heading" className="mb-2 text-xs font-bold text-main">
+                {zh ? '已完成' : 'Completed'}（{done.length}）
+              </h2>
+              <ul data-testid="student-completed-list" className="space-y-2">
+                {done.map((entry) => (
+                  <li key={entry.assignmentId}>
+                    <EntryCard
+                      entry={entry}
+                      lang={lang}
+                      disabled={loading}
+                      onOpen={() => void openEntry(entry)}
+                      hiddenPluginIds={hiddenPluginIds}
+                      hiddenExtensionIds={hiddenExtensionIds}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="aiup-page">
+        <div className="aiup-page-stack">
+          <div className="aiup-page-title-row">
+            <h1 className="aiup-page-title">{zh ? '测评中心' : 'Assessments'}</h1>
+            {refreshButton}
+          </div>
+
+          <div className="aiup-card overflow-hidden">
+            {error && (
+              <p
+                role="alert"
+                className="mx-6 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+              >
+                {error}
+              </p>
+            )}
+            {kindFilterBar}
+            {entriesContent}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-surface border border-theme rounded-2xl shadow-xl overflow-hidden">
-      <div className="px-5 py-4 border-b border-theme bg-surface-secondary/70 flex flex-wrap items-center gap-3 shrink-0">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-theme bg-surface shadow-xl">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-theme bg-surface-secondary/70 px-5 py-4">
         {onExit && (
           <button
             type="button"
             onClick={onExit}
-            className="p-1.5 rounded-lg border border-theme bg-surface text-muted hover:text-main cursor-pointer"
+            className="cursor-pointer rounded-lg border border-theme bg-surface p-1.5 text-muted hover:text-main"
             aria-label={zh ? '返回学习看板' : 'Back to dashboard'}
           >
             <ArrowLeft size={15} />
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="text-base font-bold text-main flex items-center gap-2">
+          <h1 className="flex items-center gap-2 text-base font-bold text-main">
             <ClipboardList size={17} className="text-indigo-500" />
             {zh ? '我的测评' : 'My assessments'}
           </h1>
@@ -174,90 +324,19 @@ export function StudentAssessmentsView({
               : 'Sorted by deadline. Answers autosave and resume after reconnecting; timing is server-authoritative.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-theme bg-surface text-xs font-semibold text-main disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          {zh ? '刷新' : 'Refresh'}
-        </button>
+        {refreshButton}
       </div>
 
       {error && (
         <p
           role="alert"
-          className="mx-5 mt-3 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs"
+          className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
         >
           {error}
         </p>
       )}
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {entries === null && loading ? (
-          <p className="text-xs text-muted flex items-center gap-2">
-            <Loader2 size={13} className="animate-spin" />
-            {zh ? '加载中…' : 'Loading…'}
-          </p>
-        ) : (entries?.length ?? 0) === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-            <ClipboardList size={36} className="text-muted opacity-40" />
-            <p className="text-sm font-semibold text-main">{zh ? '暂无待完成测评' : 'No assessments yet'}</p>
-            <p className="text-xs text-muted">
-              {zh ? '老师发布测评后会出现在这里。' : 'Published assessments will show up here.'}
-            </p>
-          </div>
-        ) : (
-          <>
-            <section aria-labelledby="pending-heading">
-              <h2 id="pending-heading" className="text-xs font-bold text-main mb-2">
-                {zh ? '待完成' : 'To do'}（{pending.length}）
-              </h2>
-              {pending.length === 0 ? (
-                <p className="text-xs text-muted">{zh ? '没有待完成的测评。' : 'Nothing pending.'}</p>
-              ) : (
-                <ul data-testid="student-pending-list" className="space-y-2">
-                  {pending.map((entry) => (
-                    <li key={entry.assignmentId}>
-                      <EntryCard
-                        entry={entry}
-                        lang={lang}
-                        disabled={loading}
-                        onOpen={() => void openEntry(entry)}
-                        hiddenPluginIds={hiddenPluginIds}
-                        hiddenExtensionIds={hiddenExtensionIds}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {done.length > 0 && (
-              <section aria-labelledby="done-heading">
-                <h2 id="done-heading" className="text-xs font-bold text-main mb-2">
-                  {zh ? '已完成' : 'Completed'}（{done.length}）
-                </h2>
-                <ul data-testid="student-completed-list" className="space-y-2">
-                  {done.map((entry) => (
-                    <li key={entry.assignmentId}>
-                      <EntryCard
-                        entry={entry}
-                        lang={lang}
-                        disabled={loading}
-                        onOpen={() => void openEntry(entry)}
-                        hiddenPluginIds={hiddenPluginIds}
-                        hiddenExtensionIds={hiddenExtensionIds}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </>
-        )}
-      </div>
+      {entriesContent}
     </div>
   );
 }

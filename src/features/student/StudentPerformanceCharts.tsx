@@ -9,10 +9,11 @@ export interface StudentPerformanceChartsProps {
   assignments: any[];
   lang: 'zh' | 'en';
   hideWeeklyTrend?: boolean;
+  allowSamplePreview?: boolean;
 }
 
 export function StudentPerformanceCharts(props: StudentPerformanceChartsProps) {
-  const { assignments, lang, hideWeeklyTrend = false } = props;
+  const { assignments, lang, hideWeeklyTrend = false, allowSamplePreview = true } = props;
   return (
     <>
       {/* Weekly Progress Trend Line Chart */}
@@ -22,7 +23,11 @@ export function StudentPerformanceCharts(props: StudentPerformanceChartsProps) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.05, ease: 'easeOut' }}
         >
-          <WeeklyProgressTrendChart assignments={assignments} lang={lang} />
+          <WeeklyProgressTrendChart
+            assignments={assignments}
+            lang={lang}
+            allowSamplePreview={allowSamplePreview}
+          />
         </motion.div>
       )}
 

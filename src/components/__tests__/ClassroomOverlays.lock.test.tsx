@@ -24,4 +24,9 @@ describe('ClassroomOverlays — 专注锁定透传', () => {
     render(<ClassroomOverlays activeRole="student" />);
     expect(screen.getByTestId('student-overlay').getAttribute('data-locked')).toBe('false');
   });
+
+  it('新版学生工作台可关闭课堂互动悬浮条', () => {
+    render(<ClassroomOverlays activeRole="student" suppressStudentInteractive />);
+    expect(screen.queryByTestId('student-overlay')).toBeNull();
+  });
 });

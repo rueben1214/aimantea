@@ -4,6 +4,9 @@ import type { TeacherViewProps } from '../features/teacher/TeacherView';
 import { isStudentWorkspacePreviewEnabled } from './StudentWorkspacePreview';
 
 const StudentView = lazy(() => import('../features/student/StudentView').then((m) => ({ default: m.StudentView })));
+const StudentAiupShell = lazy(() =>
+  import('../features/student/aiup/StudentAiupShell').then((m) => ({ default: m.StudentAiupShell })),
+);
 const TeacherView = lazy(() => import('../features/teacher/TeacherView').then((m) => ({ default: m.TeacherView })));
 // C 组迁移（docs/student-workspace-migration.md）：独立的懒加载块，
 // 默认路径不会把它打进学生端 chunk；只有 `?studentShell=workspace` 才解析。
@@ -14,10 +17,12 @@ const StudentWorkspacePreview = lazy(() =>
 export type AppShellProps = {
   /** C1-R3: StudentView 与 TeacherView 均已改经 AppDataContext 取数，此处仅存角色分发所需字段 */
   activeRole: 'teacher' | 'student';
+  /** 普通学生登录使用新版 AI-UP 外壳；直播课/教师预览等特殊模式仍保留旧课堂运行态。 */
+  studentAiup?: boolean;
 };
 
 export function AppShell(props: AppShellProps) {
-  const { activeRole } = props;
+  const { activeRole, studentAiup = false } = props;
   // 显式 URL 开关才走预览壳（默认关闭，学生端现行链路零影响）
   const useWorkspacePreview = activeRole === 'student' && isStudentWorkspacePreviewEnabled();
   return (
@@ -29,7 +34,17 @@ export function AppShell(props: AppShellProps) {
         </div>
       }
     >
-      {activeRole === 'student' ? useWorkspacePreview ? <StudentWorkspacePreview /> : <StudentView /> : <TeacherView />}
+      {activeRole === 'student' ? (
+        studentAiup ? (
+          <StudentAiupShell />
+        ) : useWorkspacePreview ? (
+          <StudentWorkspacePreview />
+        ) : (
+          <StudentView />
+        )
+      ) : (
+        <TeacherView />
+      )}
     </Suspense>
   );
 }

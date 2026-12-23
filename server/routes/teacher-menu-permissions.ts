@@ -197,7 +197,6 @@ export function registerTeacherMenuPermissionsRoutes(ctx: ServerContext) {
         return res.json({
           success: true,
           role: 'teacher',
-          subjectType: 'teacher',
           isAdmin: false,
           applicable: true,
           ...eff,
@@ -222,7 +221,6 @@ export function registerTeacherMenuPermissionsRoutes(ctx: ServerContext) {
         return res.json({
           success: true,
           role: 'student',
-          subjectType: 'student',
           studentId,
           isAdmin: false,
           applicable: true,

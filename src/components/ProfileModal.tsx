@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect, useCallback, type ChangeEvent, type FormEvent } from 'react';
-import { User as UserIcon, KeyRound, CheckCircle2, Blocks } from 'lucide-react';
+import { useState, useRef, type ChangeEvent, type FormEvent } from 'react';
+import { User as UserIcon, KeyRound, CheckCircle2 } from 'lucide-react';
 import AccessibleDialog, {
   DialogBody,
   DialogButton,
@@ -10,8 +10,6 @@ import AccessibleDialog, {
 import { PasswordInput } from './PasswordInput';
 import type { SessionType } from '../types/app';
 import type { Language } from '../i18n';
-import { AiProvidersPanel, type AIProvider } from '../features/admin/AiProvidersPanel';
-import { useOptionalAppData } from '../context/AppDataContext';
 
 interface ProfileModalProps {
   open: boolean;
@@ -28,43 +26,9 @@ interface ProfileModalProps {
  * 修改密码调用既有 /api/auth/change-password（旧密码校验 + 强度校验 + 踢其他设备）。
  */
 export function ProfileModal({ open, session, lang, onClose, onSaved, onAvatar }: ProfileModalProps) {
-  const [activeTab, setActiveTab] = useState<'profile' | 'ai_providers'>('profile');
   const [name, setName] = useState(session.name);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const appData = useOptionalAppData();
-  const [localProviders, setLocalProviders] = useState<AIProvider[]>([]);
-
-  const fetchLocalProviders = useCallback(async () => {
-    try {
-      const res = await fetch('/api/ai-providers');
-      if (res.ok) {
-        const data = await res.json();
-        setLocalProviders(Array.isArray(data) ? data : []);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  useEffect(() => {
-    if (open && activeTab === 'ai_providers') {
-      fetchLocalProviders();
-    }
-  }, [open, activeTab, fetchLocalProviders]);
-
-  const aiProviders = appData?.aiProviders && appData.aiProviders.length > 0 ? appData.aiProviders : localProviders;
-
-  const handleAIProvidersChanged = () => {
-    if (appData?.onAIProvidersChanged) {
-      appData.onAIProvidersChanged();
-    }
-    fetchLocalProviders();
-  };
-
-  const currentUserId = session.userId || session.id;
-  const currentUserRole = session.subRole === 'administrator' ? 'administrator' : session.role;
 
   // 头像上传
   const fileRef = useRef<HTMLInputElement>(null);
@@ -252,52 +216,16 @@ export function ProfileModal({ open, session, lang, onClose, onSaved, onAvatar }
     <AccessibleDialog
       open={open}
       onClose={onClose}
-      ariaLabel={t('个人资料与 AI 设置', 'Profile & AI Settings')}
+      ariaLabel={t('个人资料', 'Profile')}
       closedBy="any"
-      className={`overflow-hidden ${activeTab === 'ai_providers' ? 'max-w-4xl max-h-[88vh]' : 'max-w-md'}`}
+      className="max-w-md overflow-hidden"
     >
       <DialogHeader>
-        {session.role !== 'student' ? (
-          <div className="flex items-center gap-1.5 bg-surface-secondary p-1 rounded-xl">
-            <button
-              type="button"
-              onClick={() => setActiveTab('profile')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'profile' ? 'bg-surface text-primary-ink shadow-3xs' : 'text-muted hover:text-main'
-              }`}
-            >
-              <UserIcon size={13} />
-              {t('个人资料', 'Profile')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('ai_providers')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'ai_providers' ? 'bg-surface text-primary-ink shadow-3xs' : 'text-muted hover:text-main'
-              }`}
-            >
-              <Blocks size={13} />
-              {t('AI 模型设置', 'AI Providers')}
-            </button>
-          </div>
-        ) : (
-          <DialogTitle icon={<UserIcon size={18} />}>{t('个人资料', 'Profile')}</DialogTitle>
-        )}
+        <DialogTitle icon={<UserIcon size={18} />}>{t('个人资料', 'Profile')}</DialogTitle>
         <DialogCloseButton label={t('关闭弹窗', 'Close dialog')} onClick={onClose} />
       </DialogHeader>
 
-      {activeTab === 'ai_providers' ? (
-        <DialogBody className="p-0">
-          <AiProvidersPanel
-            lang={lang === 'zh' ? 'zh' : 'en'}
-            aiProviders={aiProviders}
-            onAIProvidersChanged={handleAIProvidersChanged}
-            currentUserId={currentUserId}
-            currentUserRole={currentUserRole}
-          />
-        </DialogBody>
-      ) : (
-        <DialogBody className="space-y-5">
+      <DialogBody className="space-y-5">
           {/* 头像 + 角色 */}
           <div className="flex items-center gap-3">
             <span className="w-14 h-14 rounded-full bg-primary-theme-light text-primary-ink flex items-center justify-center shrink-0 overflow-hidden">
@@ -513,8 +441,7 @@ export function ProfileModal({ open, session, lang, onClose, onSaved, onAvatar }
               <span className="text-sm font-medium text-main">{roleLabel}</span>
             </div>
           </div>
-        </DialogBody>
-      )}
+      </DialogBody>
     </AccessibleDialog>
   );
 }

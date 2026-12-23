@@ -49,6 +49,8 @@ export interface WeeklyProgressTrendChartProps {
    * 让标题由外层 WidgetCard 提供，内部仅输出 toolbar + KPI + chart。
    */
   compact?: boolean;
+  /** 是否允许在空数据时手动查看演示样本；学生本人学情页应关闭。 */
+  allowSamplePreview?: boolean;
 }
 
 interface WeekDataPoint {
@@ -168,6 +170,7 @@ export function WeeklyProgressTrendChart({
   assignments = [],
   lang = 'en',
   compact = false,
+  allowSamplePreview = true,
 }: WeeklyProgressTrendChartProps) {
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [timeHorizon, setTimeHorizon] = useState<'4weeks' | '8weeks' | 'all'>('all');
@@ -521,13 +524,15 @@ export function WeeklyProgressTrendChart({
           <AlertCircle size={compact ? 24 : 32} className="mx-auto text-slate-300 mb-2" />
           <h4 className="text-gray-800 text-sm font-bold">{texts.emptyTitle}</h4>
           <p className="text-gray-400 text-xs mt-1 px-4 max-w-md mx-auto">{texts.emptyDesc}</p>
-          <button
-            onClick={() => setUseSampleDataIfEmpty(true)}
-            className="mt-4 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Sparkles size={13} />
-            {texts.enableSampleBtn}
-          </button>
+          {allowSamplePreview && (
+            <button
+              onClick={() => setUseSampleDataIfEmpty(true)}
+              className="mt-4 px-3.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles size={13} />
+              {texts.enableSampleBtn}
+            </button>
+          )}
         </div>
       ) : (
         <div className={`w-full ${compact ? 'h-[200px]' : 'h-[280px]'}`}>
