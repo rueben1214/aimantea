@@ -1,12 +1,14 @@
 {
   "_comment": "数据库结构金样（自动生成，勿手改）：空库跑完 migrations/ 全部迁移后的表→列快照。启动时 assertSchemaMatchesGolden 以子集校验（实际库缺金样结构即拒绝启动；多出的表/列不报错）。改迁移后请运行 pnpm db:gen-golden 再生成。",
-  "migrationCount": 99,
-  "generatedAt": "2026-12-18T03:40:18.659Z",
+  "migrationCount": 102,
+  "generatedAt": "2026-12-23T02:23:01.420Z",
   "tables": {
     "_academic_year_backfill": ["backfilled_at", "id"],
     "_class_passcode_encryption": ["id", "note"],
     "_lesson_think_cleanup": ["id", "note"],
     "_migrations": ["applied_at", "checksum", "name"],
+    "account_group_members": ["created_at", "group_id", "subject_id", "subject_type"],
+    "account_menu_permissions": ["menu_keys", "subject_id", "subject_type", "template_key", "updated_at", "updated_by"],
     "activity_peer_reviews": ["activity_id", "comment", "created_at", "id", "reviewee_id", "reviewer_id", "score"],
     "activity_progress": [
       "activity_id",
@@ -210,12 +212,16 @@
     "classes": [
       "class_passcode",
       "class_passcode_expires_at",
+      "class_type",
       "created_at",
       "description",
+      "grade",
       "id",
       "lab_id",
       "name",
-      "owner_user_id"
+      "owner_user_id",
+      "semester",
+      "subject"
     ],
     "classroom_buzzers": [
       "created_at",
@@ -678,6 +684,16 @@
       "video_asset_id"
     ],
     "library_manuals": ["course_id", "created_at", "file_asset_id", "id", "sort_order", "title"],
+    "menu_permission_groups": [
+      "created_at",
+      "created_by",
+      "default_allowed",
+      "id",
+      "name",
+      "subject_type",
+      "template_key",
+      "updated_at"
+    ],
     "mfe_remotes": ["created_at", "entry", "meta", "name", "updated_at"],
     "pending_commands": ["actor_id", "command_type", "created_at", "id", "payload"],
     "pending_side_effects": [

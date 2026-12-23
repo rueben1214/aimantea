@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { Users, Loader2 } from 'lucide-react';
 import type { StudentType, Lesson } from '../../types/app';
@@ -7,6 +7,12 @@ import type { ToastType } from '../../hooks/useToast';
 import { StudentDashboardPanel } from './StudentDashboardPanel';
 import { useStudentActiveSession, useStudentActiveSessionPolling } from './useStudentActiveSession';
 import { useStudentUiPolicy } from './useStudentUiPolicy';
+import {
+  ALL_STUDENT_MENU_KEYS,
+  useEnsureStudentMenuPermissions,
+  useStudentMenuPermissions,
+  type StudentMenuKey,
+} from './studentMenuPermissions';
 import { useThemeStore } from '../../store/themeStore';
 
 const StudentLessonView = lazy(() => import('./StudentLessonView').then((m) => ({ default: m.StudentLessonView })));
@@ -87,9 +93,34 @@ export function StudentView() {
   const activeSession = useStudentActiveSession((s) => s.activeSession);
   const studentUiPolicy = useStudentUiPolicy(activeStudentId, activeSession?.lessonId ?? null);
 
+  // 账号级界面权限（管理员在「权限管理」中按分组/账号配置；仅学生登录身份生效）
+  const studentMenu = useStudentMenuPermissions();
+  useEnsureStudentMenuPermissions(activeStudentId);
+  const canStudent = (key: StudentMenuKey) =>
+    studentMenu.applicable !== true || studentMenu.allowed.includes(key);
+  const studentMenuAllowed = ALL_STUDENT_MENU_KEYS.reduce(
+    (acc, key) => {
+      acc[key] = canStudent(key);
+      return acc;
+    },
+    {} as Record<StudentMenuKey, boolean>,
+  );
+
+  useEffect(() => {
+    if (!studentMenu.applicable) return;
+    if (learnOpen && !canStudent('learn')) {
+      setLearnOpen(false);
+      setLearnClassId(null);
+      setLearnClassName('');
+    }
+    if (assessmentsOpen && !canStudent('assessments')) setAssessmentsOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studentMenu, learnOpen, assessmentsOpen]);
+
   const studentLayout = useThemeStore((s) => s.resolvedLayouts.student);
 
   const openLearnCenter = (classId: string | null = null, className = '') => {
+    if (!canStudent('learn')) return;
     setLearnClassId(classId);
     setLearnClassName(className);
     setClassesOpen(false);
@@ -137,7 +168,7 @@ export function StudentView() {
               onExit={() => setClassesOpen(false)}
               onStudyClass={(classId, className) => openLearnCenter(classId, className)}
             />
-          ) : learnOpen ? (
+          ) : learnOpen && canStudent('learn') ? (
             <StudentLearnCenter
               onExit={closeLearnCenter}
               initialClassId={learnClassId}
@@ -147,13 +178,13 @@ export function StudentView() {
                 setClassesOpen(true);
               } : undefined}
             />
-          ) : assessmentsOpen ? (
+          ) : assessmentsOpen && canStudent('assessments') ? (
             <StudentAssessmentsView
               lang={lang as 'zh' | 'en'}
               onExit={() => setAssessmentsOpen(false)}
               studentUiPolicy={studentUiPolicy}
             />
-          ) : studentViewStatus === 'lesson' ? (
+          ) : studentViewStatus === 'lesson' && canStudent('classroom') ? (
             <StudentLessonView
               students={students}
               activeStudentId={activeStudentId}
@@ -190,7 +221,7 @@ export function StudentView() {
                 addToast(title, description, type as ToastType)
               }
             />
-          ) : studentViewStatus === 'assignment' && selectedAssignment ? (
+          ) : studentViewStatus === 'assignment' && selectedAssignment && canStudent('assignments') ? (
             <StudentAssignmentView
               selectedAssignment={selectedAssignment}
               setStudentViewStatus={setStudentViewStatus}
@@ -221,11 +252,14 @@ export function StudentView() {
               setSelectedAssignment={setSelectedAssignment}
               setQuizStudentAnswers={setQuizStudentAnswers}
               setSubAssignmentTab={(tab: any) => setSubAssignmentTab(tab)}
-              onOpenAssessments={() => setAssessmentsOpen(true)}
-              onOpenLearn={() => openLearnCenter()}
+              onOpenAssessments={canStudent('assessments') ? () => setAssessmentsOpen(true) : undefined}
+              onOpenLearn={canStudent('learn') ? () => openLearnCenter() : undefined}
               onOpenClasses={() => setClassesOpen(true)}
-              onOpenResourceLibrary={() => setIsSystemResourceLibraryOpen?.(true)}
+              onOpenResourceLibrary={
+                canStudent('resources') ? () => setIsSystemResourceLibraryOpen?.(true) : undefined
+              }
               studentUiPolicy={studentUiPolicy}
+              studentMenuAllowed={studentMenuAllowed}
             />
           )}
         </Suspense>

@@ -28,6 +28,7 @@ import {
   type EffectiveStudentUiPolicy,
   type StudentUiFeatureId,
 } from '../../../packages/core/student-ui-policy/index';
+import type { StudentMenuKey } from './studentMenuPermissions';
 
 export interface StudentDashboardPanelProps {
   students: StudentType[];
@@ -52,6 +53,8 @@ export interface StudentDashboardPanelProps {
   onOpenResourceLibrary?: () => void;
   /** Gitee Issue IKW5KV：教师配置的生效策略；缺省表示不限制。 */
   studentUiPolicy?: EffectiveStudentUiPolicy | null;
+  /** 账号级界面权限（管理员在「权限管理」配置）；缺省表示不限制。 */
+  studentMenuAllowed?: Partial<Record<StudentMenuKey, boolean>>;
 }
 
 const EMPTY_STRING_ARRAY: string[] = [];
@@ -75,10 +78,13 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
     onOpenClasses,
     onOpenResourceLibrary,
     studentUiPolicy = null,
+    studentMenuAllowed,
   } = props;
 
   const isFeatureVisible = (id: StudentUiFeatureId) =>
     studentUiPolicy === null || studentUiPolicy.features[id] !== false;
+  const menuAllows = (key: StudentMenuKey) =>
+    studentMenuAllowed === undefined || studentMenuAllowed[key] !== false;
   const hideGuidance = studentUiPolicy?.hideGuidance === true;
   const hiddenPluginIds = studentUiPolicy?.hiddenPlugins ?? EMPTY_STRING_ARRAY;
   const hiddenExtensionIds = studentUiPolicy?.hiddenExtensions ?? EMPTY_STRING_ARRAY;
@@ -114,9 +120,25 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
    * 学生首页固定使用默认布局：不再读取本地保存的自定义顺序/尺寸/折叠状态，
    * 也不再提供预设、拖拽与宽度切换。教师策略与空数据只在渲染层过滤。
    */
-  const isWidgetAllowed = (widgetId: DashboardWidgetId) =>
-    isFeatureVisible(widgetFeatureId(widgetId)) &&
-    (widgetId !== 'extension-views' || studentUiPolicy === null || visibleStudentViewCount > 0);
+  /** 账号级界面权限：首屏组件 → 所属学生菜单模块 */
+  const WIDGET_MENU_KEY: Partial<Record<DashboardWidgetId, StudentMenuKey>> = {
+    'upcoming-assignments': 'assignments',
+    assessments: 'assessments',
+    'course-progress': 'learn',
+    'resource-library': 'resources',
+    'progress-trends': 'reports',
+    'academic-trajectory': 'reports',
+    'academic-comparison': 'reports',
+  };
+
+  const isWidgetAllowed = (widgetId: DashboardWidgetId) => {
+    const menuKey = WIDGET_MENU_KEY[widgetId];
+    if (menuKey && !menuAllows(menuKey)) return false;
+    return (
+      isFeatureVisible(widgetFeatureId(widgetId)) &&
+      (widgetId !== 'extension-views' || studentUiPolicy === null || visibleStudentViewCount > 0)
+    );
+  };
 
   const hasWidgetData = (widget: WidgetLayoutConfig) => {
     const key = WIDGET_DATA_KEY[widget.id];
@@ -150,8 +172,8 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
   const historyLayout = baseVisibleLayout.filter((widget) => isHistoryWidget(widget.id));
 
   const hiddenQuickActionKeys: Array<'join-live-session' | 'view-assignments' | 'check-notifications'> = [
-    ...(isFeatureVisible('quick-action.join-live-session') ? [] : (['join-live-session'] as const)),
-    ...(isFeatureVisible('quick-action.view-assignments') ? [] : (['view-assignments'] as const)),
+    ...(isFeatureVisible('quick-action.join-live-session') && menuAllows('classroom') ? [] : (['join-live-session'] as const)),
+    ...(isFeatureVisible('quick-action.view-assignments') && menuAllows('assignments') ? [] : (['view-assignments'] as const)),
     ...(isFeatureVisible('quick-action.check-notifications') ? [] : (['check-notifications'] as const)),
   ];
 
@@ -348,7 +370,7 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* 0. Issue #109: 正在进行的课堂 → 醒目返回入口（不受组件布局影响） */}
-      {activeSession && (
+      {activeSession && menuAllows('classroom') && (
         <StudentActiveClassBanner activeSession={activeSession} lang={lang} onReturn={returnToActiveClass} />
       )}
 
@@ -406,7 +428,7 @@ export function StudentDashboardPanel(props: StudentDashboardPanelProps) {
 
       {/* 1. 身份头：左侧欢迎语，右侧「进入课节」+ 首页 tab */}
       <StudentDashboardHeader students={students} activeStudentId={activeStudentId} hideGuidance={hideGuidance}>
-        {nextLesson && (
+        {nextLesson && menuAllows('classroom') && (
           <button
             type="button"
             disabled={!nextLesson.schedule.lesson_id}
