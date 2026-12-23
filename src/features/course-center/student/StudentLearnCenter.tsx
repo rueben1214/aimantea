@@ -200,7 +200,23 @@ function LearnHome({
 
 /* ───────────────────────── 视频课程播放器 ───────────────────────── */
 
-export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: string; teacherPreview?: boolean }) {
+export function CoursePlayer({
+  courseId,
+  teacherPreview = false,
+  order,
+  completedOrders,
+  onOrderChange,
+  hideHeader = false,
+}: {
+  courseId: string;
+  teacherPreview?: boolean;
+  /** 授课台外部控制的课时序号（从 1 开始）；不传时保持组件内部自选。 */
+  order?: number;
+  /** 授课台记录的已完成课时序号；学生自学进度仍会一并显示为完成。 */
+  completedOrders?: number[];
+  onOrderChange?: (order: number, lessonId: string) => void;
+  hideHeader?: boolean;
+}) {
   const [detail, setDetail] = useState<any>(null);
   const [progress, setProgress] = useState<Record<string, any>>({});
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -230,6 +246,18 @@ export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: s
   const lessons: any[] = detail?.lessons || [];
   const active = lessons.find((l) => l.id === activeId) || null;
   const activeProgress = activeId ? progress[activeId] : null;
+
+  useEffect(() => {
+    if (!order || lessons.length === 0) return;
+    const target = lessons[Math.min(Math.max(order, 1), lessons.length) - 1];
+    if (target && target.id !== activeId) setActiveId(target.id);
+  }, [order, lessons, activeId]);
+
+  const selectLesson = (lessonId: string) => {
+    setActiveId(lessonId);
+    const index = lessons.findIndex((lesson) => lesson.id === lessonId);
+    if (index >= 0) onOrderChange?.(index + 1, lessonId);
+  };
 
   const saveProgress = useCallback(async (lessonId: string, positionSec: number, completed?: boolean) => {
     try {
@@ -270,7 +298,9 @@ export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: s
     if (activeId) saveProgress(activeId, videoRef.current?.duration || 0, true);
   };
 
-  const completedCount = lessons.filter((l) => progress[l.id]?.completed).length;
+  const completedCount = lessons.filter((l, index) => (
+    progress[l.id]?.completed || completedOrders?.includes(index + 1)
+  )).length;
 
   if (loadError) {
     return (
@@ -284,21 +314,23 @@ export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: s
 
   return (
     <div>
-      <div style={{ marginBottom: 14 }}>
-        <div className="cc-h1" style={{ marginTop: 0 }}>{detail.course.title}</div>
-        <div className="cc-card-meta">
-          {detail.course.category} · 已完成 {completedCount}/{lessons.length} 课时
+      {!hideHeader && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="cc-h1" style={{ marginTop: 0 }}>{detail.course.title}</div>
+          <div className="cc-card-meta">
+            {detail.course.category} · 已完成 {completedCount}/{lessons.length} 课时
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="cc-learn">
         <aside className="cc-side">
           <div className="cc-side-title">课时目录</div>
           {lessons.map((l, i) => {
-            const done = progress[l.id]?.completed;
+            const done = progress[l.id]?.completed || completedOrders?.includes(i + 1);
             return (
               <button key={l.id} className={'cc-lesson-item' + (l.id === activeId ? ' is-active' : '')}
-                onClick={() => setActiveId(l.id)}>
+                onClick={() => selectLesson(l.id)}>
                 <span className={'cc-dot' + (done ? ' is-done' : '')}>{done ? '✓' : i + 1}</span>
                 <span style={{ flex: 1, minWidth: 0 }}>
                   <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -381,7 +413,23 @@ export function CoursePlayer({ courseId, teacherPreview = false }: { courseId: s
 
 /* ───────────────────────── 项目案例分步学习 ───────────────────────── */
 
-export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string; teacherPreview?: boolean }) {
+export function CaseRunner({
+  caseId,
+  teacherPreview = false,
+  order,
+  completedOrders,
+  onOrderChange,
+  hideHeader = false,
+  hideLocalNav = false,
+}: {
+  caseId: string;
+  teacherPreview?: boolean;
+  order?: number;
+  completedOrders?: number[];
+  onOrderChange?: (order: number) => void;
+  hideHeader?: boolean;
+  hideLocalNav?: boolean;
+}) {
   const [detail, setDetail] = useState<any>(null);
   const [stepNo, setStepNo] = useState(1);
   const [doneSteps, setDoneSteps] = useState<number[]>([]);
@@ -417,6 +465,12 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
   const steps: any[] = detail?.steps || [];
   const step = steps.find((s) => s.stepNo === stepNo) || steps[0];
 
+  useEffect(() => {
+    if (!order || steps.length === 0) return;
+    const target = Math.min(Math.max(order, 1), steps.length);
+    if (target !== stepNo) setStepNo(target);
+  }, [order, steps.length, stepNo]);
+
   const persist = useCallback(async (patch: Record<string, unknown>) => {
     try {
       await ccApi.post(`/cases/${caseId}/progress`, patch);
@@ -425,6 +479,7 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
 
   const gotoStep = (n: number) => {
     setStepNo(n);
+    onOrderChange?.(n);
     persist({ currentStep: n, completedSteps: doneSteps, interactions, status });
   };
 
@@ -452,6 +507,7 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
     if (stepNo < steps.length) {
       const n = stepNo + 1;
       setStepNo(n);
+      onOrderChange?.(n);
       persist({ currentStep: n, completedSteps: newDone, interactions, status: 'in_progress' });
     } else {
       setStatus('done');
@@ -482,17 +538,19 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
 
   return (
     <div>
-      <div style={{ marginBottom: 14 }}>
-        <div className="cc-h1" style={{ marginTop: 0 }}>{detail.case.title}</div>
-        <div className="cc-card-meta">{detail.case.category} · 已完成 {doneSteps.length}/{steps.length} 步（{percent}%）</div>
-      </div>
+      {!hideHeader && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="cc-h1" style={{ marginTop: 0 }}>{detail.case.title}</div>
+          <div className="cc-card-meta">{detail.case.category} · 已完成 {doneSteps.length}/{steps.length} 步（{percent}%）</div>
+        </div>
+      )}
 
       <div className="cc-case-layout">
         <aside className="cc-steps">
           <div className="cc-side-title">操作步骤</div>
           <div className="cc-progress-track"><div className="cc-progress-fill" style={{ width: `${percent}%` }} /></div>
-          {steps.map((s) => {
-            const done = doneSteps.includes(s.stepNo);
+          {steps.map((s, index) => {
+            const done = doneSteps.includes(s.stepNo) || completedOrders?.includes(index + 1);
             return (
               <div key={s.id}
                 className={'cc-step-item' + (s.stepNo === step?.stepNo ? ' is-active' : '') + (done ? ' is-done' : '')}
@@ -534,14 +592,16 @@ export function CaseRunner({ caseId, teacherPreview = false }: { caseId: string;
                 <div className="cc-card-meta">本步骤暂无内容。</div>
               )}
 
-              <div className="cc-nav-row">
-                <button className="cc-btn" disabled={stepNo <= 1} onClick={() => gotoStep(stepNo - 1)}>上一步</button>
-                {stepNo < steps.length ? (
-                  <button className="cc-btn cc-btn-primary" onClick={next}>完成本步，下一步 →</button>
-                ) : (
-                  <button className="cc-btn cc-btn-primary" onClick={next}>完成案例 ✓</button>
-                )}
-              </div>
+              {!hideLocalNav && (
+                <div className="cc-nav-row">
+                  <button className="cc-btn" disabled={stepNo <= 1} onClick={() => gotoStep(stepNo - 1)}>上一步</button>
+                  {stepNo < steps.length ? (
+                    <button className="cc-btn cc-btn-primary" onClick={next}>完成本步，下一步 →</button>
+                  ) : (
+                    <button className="cc-btn cc-btn-primary" onClick={next}>完成案例 ✓</button>
+                  )}
+                </div>
+              )}
             </>
           ) : (
             <div className="cc-empty">案例还没有步骤。</div>

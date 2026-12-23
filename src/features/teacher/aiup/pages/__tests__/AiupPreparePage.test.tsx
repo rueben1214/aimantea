@@ -23,6 +23,12 @@ vi.mock('../../../../course-center/teacher/TeacherPreview', () => ({
   ),
 }));
 
+vi.mock('../TeachingWorkspace', () => ({
+  TeachingWorkspace: ({ assignmentId }: { assignmentId: string }) => (
+    <div data-testid="teaching-workspace" data-assignment-id={assignmentId} />
+  ),
+}));
+
 function renderPage() {
   return render(
     <AppDataProvider
@@ -70,6 +76,42 @@ describe('AiupPreparePage', () => {
       const preview = screen.getByTestId('teacher-preview');
       expect(preview.dataset.kind).toBe('course');
       expect(preview.dataset.id).toBe('course-1');
+    });
+  });
+
+  it('opens class teaching drawer and starts a class session', async () => {
+    getAssignments.mockResolvedValue({
+      assignments: [
+        {
+          id: 'a-teach',
+          resource_type: 'course',
+          resource_id: 'course-1',
+          resource_title: '111',
+          class_id: 'c1',
+          class_name: '222班',
+          student_count: 12,
+          item_count: 3,
+          resource_status: 'published',
+          teaching_current_order: 2,
+          teaching_completed_orders: '[1]',
+          teaching_status: 'in_progress',
+          created_at: '2026-12-23T10:00:00.000Z',
+        },
+      ],
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: '按班上课' }));
+
+    expect((await screen.findAllByText('222班')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/当前第 2 \/ 3 课时/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /继续授课|开始上课/ }));
+
+    await waitFor(() => {
+      const workspace = screen.getByTestId('teaching-workspace');
+      expect(workspace.dataset.assignmentId).toBe('a-teach');
     });
   });
 });

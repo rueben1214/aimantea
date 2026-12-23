@@ -23,6 +23,14 @@ import {
   studentActorId,
   type AccessSession,
 } from '../services/class-access.js';
+import {
+  TeachingError,
+  endTeachingSession,
+  getTeachingDetail,
+  startTeachingSession,
+  updateTeachingProgress,
+  updateTeachingStateManually,
+} from '../services/course-teaching-service.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function db(): any {
@@ -745,12 +753,22 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
                 CASE a.resource_type
                   WHEN 'course' THEN (SELECT COUNT(*) FROM library_manuals m WHERE m.course_id = a.resource_id)
                   ELSE 0
-                END AS manual_count
+                END AS manual_count,
+                ts.current_order AS teaching_current_order,
+                ts.completed_orders_json AS teaching_completed_orders,
+                ts.status AS teaching_status,
+                ts.active_session_id AS teaching_active_session_id,
+                ts.last_started_at AS teaching_last_started_at,
+                ts.last_taught_at AS teaching_last_taught_at
            FROM course_class_assignments a
            LEFT JOIN classes cl ON cl.id = a.class_id
            LEFT JOIN users u ON u.id = a.assigned_by
            LEFT JOIN library_courses c ON a.resource_type = 'course' AND c.id = a.resource_id
            LEFT JOIN teaching_cases tc ON a.resource_type = 'case' AND tc.id = a.resource_id
+           LEFT JOIN course_teaching_state ts
+             ON ts.class_id = a.class_id
+            AND ts.resource_type = a.resource_type
+            AND ts.resource_id = a.resource_id
            ${whereSql}
           ORDER BY a.created_at DESC, a.rowid DESC`,
       )
@@ -814,6 +832,141 @@ export function registerCourseCenterRoutes(ctx: ServerContext): void {
     db().prepare('DELETE FROM course_class_assignments WHERE id=?').run(req.params.id);
     res.json({ success: true });
   });
+
+  // ════════════════════════════════════════════════════════════
+  // 教师端：按班授课、课时进度与上课记录
+  // ════════════════════════════════════════════════════════════
+  app.get(
+    '/api/course-center/teacher/assignments/:id/teaching',
+    requireAuth(...TEACHER_ROLES),
+    (req, res) => {
+      try {
+        const session = (req as unknown as { session: AccessSession }).session;
+        const assignment = db()
+          .prepare('SELECT class_id FROM course_class_assignments WHERE id=?')
+          .get(req.params.id) as { class_id: string } | undefined;
+        if (!assignment) return res.status(404).json({ error: '推送记录不存在' });
+
+        const decision = authorizeClass(db(), session, assignment.class_id, 'staff');
+        if (rejectUnless(res, decision)) return;
+
+        res.json(getTeachingDetail(db(), req.params.id));
+      } catch (error) {
+        if (error instanceof TeachingError) return res.status(error.status).json({ error: error.message });
+        sendSafeError(res, error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/course-center/teacher/teaching-sessions/start',
+    requireAuth(...TEACHER_ROLES),
+    (req, res) => {
+      try {
+        const session = (req as unknown as { session: AccessSession }).session;
+        const assignmentId = String(req.body?.assignmentId || '').trim();
+        const assignment = db()
+          .prepare('SELECT class_id FROM course_class_assignments WHERE id=?')
+          .get(assignmentId) as { class_id: string } | undefined;
+        if (!assignment) return res.status(404).json({ error: '推送记录不存在' });
+
+        const decision = authorizeClass(db(), session, assignment.class_id, 'staff');
+        if (rejectUnless(res, decision)) return;
+
+        const result = startTeachingSession(db(), {
+          assignmentId,
+          teacherId: session.userId || session.username || '',
+          startOrder: req.body?.startOrder,
+          note: req.body?.note,
+        });
+        res.json({ success: true, ...result });
+      } catch (error) {
+        if (error instanceof TeachingError) return res.status(error.status).json({ error: error.message });
+        sendSafeError(res, error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/course-center/teacher/teaching-sessions/:id/progress',
+    requireAuth(...TEACHER_ROLES),
+    (req, res) => {
+      try {
+        const session = (req as unknown as { session: AccessSession }).session;
+        const record = db()
+          .prepare('SELECT class_id FROM course_teaching_sessions WHERE id=?')
+          .get(req.params.id) as { class_id: string } | undefined;
+        if (!record) return res.status(404).json({ error: '上课记录不存在' });
+
+        const decision = authorizeClass(db(), session, record.class_id, 'staff');
+        if (rejectUnless(res, decision)) return;
+
+        const result = updateTeachingProgress(db(), req.params.id, {
+          currentOrder: req.body?.currentOrder,
+          completedOrders: Array.isArray(req.body?.completedOrders) ? req.body.completedOrders : undefined,
+          completeCurrent: Boolean(req.body?.completeCurrent),
+          goNext: Boolean(req.body?.goNext),
+        });
+        res.json({ success: true, ...result });
+      } catch (error) {
+        if (error instanceof TeachingError) return res.status(error.status).json({ error: error.message });
+        sendSafeError(res, error);
+      }
+    },
+  );
+
+  app.post(
+    '/api/course-center/teacher/teaching-sessions/:id/end',
+    requireAuth(...TEACHER_ROLES),
+    (req, res) => {
+      try {
+        const session = (req as unknown as { session: AccessSession }).session;
+        const record = db()
+          .prepare('SELECT class_id FROM course_teaching_sessions WHERE id=?')
+          .get(req.params.id) as { class_id: string } | undefined;
+        if (!record) return res.status(404).json({ error: '上课记录不存在' });
+
+        const decision = authorizeClass(db(), session, record.class_id, 'staff');
+        if (rejectUnless(res, decision)) return;
+
+        const result = endTeachingSession(db(), req.params.id, req.body?.note);
+        res.json({ success: true, ...result });
+      } catch (error) {
+        if (error instanceof TeachingError) return res.status(error.status).json({ error: error.message });
+        sendSafeError(res, error);
+      }
+    },
+  );
+
+  app.put(
+    '/api/course-center/teacher/teaching-state',
+    requireAuth(...TEACHER_ROLES),
+    (req, res) => {
+      try {
+        const session = (req as unknown as { session: AccessSession }).session;
+        const assignmentId = String(req.body?.assignmentId || '').trim();
+        const assignment = db()
+          .prepare('SELECT class_id FROM course_class_assignments WHERE id=?')
+          .get(assignmentId) as { class_id: string } | undefined;
+        if (!assignment) return res.status(404).json({ error: '推送记录不存在' });
+
+        const decision = authorizeClass(db(), session, assignment.class_id, 'staff');
+        if (rejectUnless(res, decision)) return;
+
+        const state = updateTeachingStateManually(db(), {
+          assignmentId,
+          currentOrder: req.body?.currentOrder,
+          completedOrders: Array.isArray(req.body?.completedOrders)
+            ? req.body.completedOrders
+            : undefined,
+        });
+        res.json({ success: true, state });
+      } catch (error) {
+        if (error instanceof TeachingError) return res.status(error.status).json({ error: error.message });
+        sendSafeError(res, error);
+      }
+    },
+  );
 
   // ════════════════════════════════════════════════════════════
   // 学生端：仅浏览本班被推送的已发布内容

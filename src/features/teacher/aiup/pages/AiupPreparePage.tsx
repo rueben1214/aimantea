@@ -5,6 +5,8 @@ import { AiupDrawer } from '../AiupDrawer';
 import { ccApi } from '../../../course-center/api';
 import AssignResourceDialog from '../../../course-center/teacher/AssignResourceDialog';
 import TeacherPreview from '../../../course-center/teacher/TeacherPreview';
+import { TeachingDrawer, type TeachingAssignment } from './TeachingDrawer';
+import { TeachingWorkspace } from './TeachingWorkspace';
 
 type ResourceType = 'course' | 'case';
 
@@ -19,6 +21,12 @@ type AssignmentRow = {
   resource_title?: string | null;
   resource_status?: string | null;
   item_count?: number;
+  teaching_current_order?: number | null;
+  teaching_completed_orders?: string | null;
+  teaching_status?: string | null;
+  teaching_active_session_id?: string | null;
+  teaching_last_started_at?: string | null;
+  teaching_last_taught_at?: string | null;
   created_at: string;
 };
 
@@ -63,6 +71,8 @@ export function AiupPreparePage() {
   const [saving, setSaving] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [preview, setPreview] = useState<{ type: ResourceType; id: string } | null>(null);
+  const [teachingGroup, setTeachingGroup] = useState<ResourceGroup | null>(null);
+  const [teachingAssignmentId, setTeachingAssignmentId] = useState<string | null>(null);
 
   const loadAssignments = useCallback(async (): Promise<AssignmentRow[]> => {
     setLoading(true);
@@ -159,6 +169,17 @@ export function AiupPreparePage() {
   const openClassDrawer = (group: ResourceGroup) => {
     setActiveGroup(group);
     setCheckedClassIds(new Set(group.classIds));
+  };
+
+  const openAssignmentSettingsFromTeaching = () => {
+    if (!teachingGroup) return;
+    openClassDrawer(teachingGroup);
+    setTeachingGroup(null);
+  };
+
+  const startTeaching = (assignment: TeachingAssignment) => {
+    setTeachingAssignmentId(assignment.id);
+    setTeachingGroup(null);
   };
 
   const toggleClass = (classId: string) => {
@@ -417,14 +438,24 @@ export function AiupPreparePage() {
                         )}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="aiup-btn aiup-btn-link"
-                          style={{ padding: 0 }}
-                          onClick={() => openClassDrawer(group)}
-                        >
-                          开课班级
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="aiup-btn aiup-btn-link"
+                            style={{ padding: 0, fontWeight: 800 }}
+                            onClick={() => setTeachingGroup(group)}
+                          >
+                            按班上课
+                          </button>
+                          <button
+                            type="button"
+                            className="aiup-btn aiup-btn-link"
+                            style={{ padding: 0, color: '#8a94a6' }}
+                            onClick={() => openClassDrawer(group)}
+                          >
+                            推送班级设置
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -490,6 +521,15 @@ export function AiupPreparePage() {
         </div>
       </AiupDrawer>
 
+      <TeachingDrawer
+        open={Boolean(teachingGroup)}
+        group={teachingGroup}
+        onClose={() => setTeachingGroup(null)}
+        onTeach={startTeaching}
+        onEditAssignments={openAssignmentSettingsFromTeaching}
+        onChanged={() => void loadAssignments()}
+      />
+
       <AssignResourceDialog
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
@@ -497,6 +537,14 @@ export function AiupPreparePage() {
           void loadAssignments();
         }}
       />
+
+      {teachingAssignmentId && (
+        <TeachingWorkspace
+          assignmentId={teachingAssignmentId}
+          onClose={() => setTeachingAssignmentId(null)}
+          onChanged={() => void loadAssignments()}
+        />
+      )}
 
       {preview && (
         <TeacherPreview
